@@ -39,7 +39,7 @@ What the five years say about the parts of the setup (Auto off, points per trade
 
 ## 0b. Premium / discount filter (29 Nov 2026)
 
-The new HTF indication **Premium / discount** (Mandatory by default) lets ICTScalp short only above the equilibrium (50%) of the dealing range and buy only below it. Same data and tester as section 0: the real ICTScalpStrategy.txt with Auto on, the filter Off against Mandatory with the default range (the 4H major leg).
+The new HTF indication **Premium / discount** (Mandatory by default) lets ICTScalp short only above the equilibrium (50%) of the dealing range and buy only below it. Same data and tester as section 0: the real ICTScalpStrategy.txt with Auto on, the filter Off against Mandatory with the 4H major leg as the range (the first default; session ranges below).
 
 | Chart | Off: trades | Pts/trade | PF | Max DD | Mandatory: trades | Pts/trade | PF | Max DD |
 | ----- | ----------- | --------- | -- | ------ | ----------------- | --------- | -- | ------ |
@@ -60,7 +60,17 @@ Net points by year, Mandatory (Off in brackets):
 - The filter keeps about half of the trades and makes each one better on every timeframe, with a higher profit factor and a smaller drawdown. After the 1-point cost, 1m and 3m go from about +1.1 to +2 a trade.
 - 2m gains the most. Its loss in 2025 goes away, and the drawdown drops to a third.
 - Total points are lower on 1m, 3m and 5m because there are fewer trades. 5m's gain per trade comes mostly from 2026.
-- The Python port (bt5y) gives the same picture. It also tried the other ranges. The previous day is worse on 1m (+0.96 a trade) and 2m. The day so far is the best on 1m (+4.04, drawdown 234 points) but worse on 2m and 3m. So the 4H leg is the default everywhere.
+- The Python port (bt5y) gives the same picture. It also tried the other ranges. The previous day is worse on 1m (+0.96 a trade) and 2m. The day so far is the best on 1m (+4.04, drawdown 234 points) but worse on 2m and 3m. So the 4H leg was the first default.
+- **Session ranges** (now the default), from how the user picks ranges: the premarket range from 09:00 to 10:00, then the 09:30-10:00 range, and the 4H leg once price closes out of the range in use or outside those hours. Real strategy, five years, against the 4H leg:
+
+| Chart | 4H leg: trades | Pts/trade | PF | Max DD | Session ranges: trades | Pts/trade | PF | Max DD |
+| ----- | -------------- | --------- | -- | ------ | ---------------------- | --------- | -- | ------ |
+| 1m | 288 | +3.16 | 1.21 | $975 | 291 | **+4.42** | **1.30** | $923 |
+| 2m | 320 | +8.25 | 1.52 | $748 | 336 | +8.56 | 1.55 | $816 |
+| 3m | 840 | +2.88 | 1.17 | $1,889 | 883 | +3.13 | 1.19 | $1,746 |
+| 5m | 94 | +19.01 | 1.74 | $1,070 | 118 | +18.04 | 1.78 | $1,015 |
+
+  More trades and more points in total on every timeframe, and more points a trade on 1m to 3m. A first try with short-term swing legs (the leg between the last 3/3 pivots, then the 10/3 swings) was worse (3m -0.49 a trade) and was dropped. The leg logic is being tried by hand first as OTEFibWick's dynamic fibs.
 - Continuation (a close across the equilibrium also allows trades that way until price trades back to it, from the day journal note of 17 Nov) brings back some of the trades on every timeframe. On 3m it also raises the points a trade (+3.31 in the port), but on 1m, 2m and 5m it lowers them. It is an option, off by default.
 
 ## 1. Current default setup

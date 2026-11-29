@@ -18,7 +18,8 @@
 //  - Liquidity draw: after an HTF swing low is taken, long (towards the highs); after a swing high, short.
 //  - Cotas triangles: the turtle soup / continuation triangles of ICTcotas (15m, 1H, 4H) agree.
 //  - Premium / discount: short only above the equilibrium (50%) of the dealing range, long only below it.
-//    The range is the HTF major leg (origin to extreme), the previous day or the day so far. Optionally a close
+//    The range is the HTF major leg (origin to extreme), the session ranges (premarket, then 09:30-10:00, back
+//    to the HTF leg when price closes out of them), the previous day or the day so far. Optionally a close
 //    across the equilibrium also allows continuation that way until price trades back to it.
 //
 // LTF entry indications. Triggers decide when to enter and which FVG sets the stop; at least one trigger has
@@ -149,11 +150,15 @@ string po3Tf2In = input.string("None", "PO3 also on", options = ["None", "D", "4
 string hmPd = input.string(MAN, "Premium / discount", options = [OFF, CON, MAN], group = G_H, inline = "pd",
      tooltip = "Equilibrium (50%) of the dealing range: short only when the entry candle closes above it "+
          "(premium), long only when it closes below it (discount). Range: HTF leg is the major leg of the OTE "+
-         "rejection (from its origin to its extreme, on closed HTF candles); Previous day is the high and low of "+
+         "rejection (from its origin to its extreme, on closed HTF candles); Session ranges is the premarket range "+
+         "(07:00-09:00 New York) from 09:00 to 10:00 and the 09:30-10:00 range from 10:00 to 16:00, and the HTF leg "+
+         "at other hours or once a candle closes beyond the range in use (its equilibrium failed: a bigger leg "+
+         "sets the range); Previous day is the high and low of "+
          "the previous trading day (its equilibrium is the ICTlevels eq line); Day so far is the high and low of "+
          "the trading day up to this candle. Not affected by Auto. " + IMODE)
-string pdRng = input.string("HTF leg", "range", options = ["HTF leg", "Previous day", "Day so far"], group = G_H,
-     inline = "pd")
+string pdRng = input.string("Session ranges", "range", options = ["Session ranges", "HTF leg", "Previous day",
+     "Day so far"],
+     group = G_H, inline = "pd")
 bool pdCont = input.bool(false, "Premium / discount: also continuation after a close across the equilibrium",
      group = G_H, tooltip = "When price closes across the equilibrium and keeps going without coming back to "+
          "it, that is continuation, not a move to fade: a close above it also allows longs (in premium) until a "+
@@ -1618,6 +1623,14 @@ string hRq = timeframe.in_seconds(hTf) > tfsecs ? hTf : timeframe.period
 [hbOte, hbFvg, hbLiq, hA62, hA705, hA79, hI62, hI705, hI79, hUpN, hUpC, hDnN, hDnC, hb50, hEq] = request.security(
      syminfo.tickerid, hRq, htfCode(), lookahead = barmerge.lookahead_on)
 
+// time zone rule of ICTlevels
+string tkr = str.upper(syminfo.ticker)
+string dsc = str.upper(syminfo.description)
+bool autoEU = str.contains(dsc, "DAX") or str.contains(tkr, "DAX") or str.contains(dsc, "GERMANY")
+     or str.contains(tkr, "FDX")
+bool useUS = TZ == "US" or (TZ == "Auto" and not autoEU)
+string tz = useUS ? "America/New_York" : "Europe/Madrid"
+
 // premium / discount: equilibrium of the dealing range; long below it, short above it
 [pdH, pdL] = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
 var float dsH = na
@@ -1628,7 +1641,36 @@ if timeframe.change("D") or na(dsH)
 else
     dsH := math.max(dsH, high)
     dsL := math.min(dsL, low)
-float pdEq = pdRng == "HTF leg" ? hEq : pdRng == "Previous day" ? (pdH + pdL) / 2 : (dsH + dsL) / 2
+// session ranges: the premarket range (ICTlevels) from its end to 10:00, the 09:30-10:00 range from then to the
+// close (DAX: 06:30-08:30, then 09:00-09:30 until 17:30, Madrid); a close beyond the range in use means its
+// equilibrium failed and the HTF leg is used until the next range starts. Other hours: the HTF leg.
+string pmStr = useUS ? "0700-0900" : "0630-0830"
+string orStr = useUS ? "0930-1000" : "0900-0930"
+bool inPm = not na(time(timeframe.period, pmStr, tz))
+bool inOr = not na(time(timeframe.period, orStr, tz))
+bool usePm = not na(time(timeframe.period, useUS ? "0900-1000" : "0830-0930", tz))
+bool useOr = not na(time(timeframe.period, useUS ? "1000-1600" : "0930-1730", tz))
+var float pmH = na
+var float pmL = na
+var float orH = na
+var float orL = na
+if inPm
+    pmH := inPm[1] ? math.max(pmH, high) : high
+    pmL := inPm[1] ? math.min(pmL, low) : low
+if inOr
+    orH := inOr[1] ? math.max(orH, high) : high
+    orL := inOr[1] ? math.min(orL, low) : low
+int srCur = usePm ? 1 : useOr ? 2 : 0
+float srH = srCur == 1 ? pmH : srCur == 2 ? orH : na
+float srL = srCur == 1 ? pmL : srCur == 2 ? orL : na
+var bool srFail = false
+if srCur != srCur[1]
+    srFail := false
+if srCur > 0 and not na(srH) and (close > srH or close < srL)
+    srFail := true
+float srEq = srCur > 0 and not na(srH) and not srFail ? (srH + srL) / 2 : hEq
+float pdEq = pdRng == "HTF leg" ? hEq : pdRng == "Session ranges" ? srEq : pdRng == "Previous day" ? (pdH + pdL) / 2
+     : (dsH + dsL) / 2
 // continuation: 1 after a close above the equilibrium, -1 after a close below, 0 once price trades back to it
 var int pdX = 0
 if barstate.isconfirmed and not na(pdEq)
@@ -2511,13 +2553,7 @@ ltfCheck(int dir, FVG f, int kind, bool t0, bool t1, bool t2, bool t3) =>
          not na(orj) and bar_index - orj < htfLook, not na(eqNext(dir, close)), dlvCur == dir), eN)
     [ok, mask]
 
-// time filters (session definitions and time zone rule of ICTlevels)
-string tkr = str.upper(syminfo.ticker)
-string dsc = str.upper(syminfo.description)
-bool autoEU = str.contains(dsc, "DAX") or str.contains(tkr, "DAX") or str.contains(dsc, "GERMANY")
-     or str.contains(tkr, "FDX")
-bool useUS = TZ == "US" or (TZ == "Auto" and not autoEU)
-string tz = useUS ? "America/New_York" : "Europe/Madrid"
+// time filters (session definitions of ICTlevels; time zone above, with the premium / discount ranges)
 string asiastr = useUS ? "2000-0000" : "2300-0600"
 string londonstr = useUS ? "0200-0500" : "0800-1300"
 string nyamstr = useUS ? "0700-1130" : "1330-1800"

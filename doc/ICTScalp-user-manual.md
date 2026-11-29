@@ -59,7 +59,7 @@ The default setup on any of them:
 | Part | Default |
 | ---- | ------- |
 | Trigger | FVG return |
-| HTF bias (4H) | Cotas triangles Mandatory ("15m turtle soup"), premium / discount Mandatory (4H leg), quadrant reactions Consider, N = 1 |
+| HTF bias (4H) | Cotas triangles Mandatory ("15m turtle soup"), premium / discount Mandatory (session ranges), quadrant reactions Consider, N = 1 |
 | LTF confirmations | Took liquidity Mandatory |
 | Back checks | EQH / EQL behind the entry within 30 points; highs / lows inside the FVG taken |
 | Time | London, NY AM and NY PM killzones, and hourly macros :50 to :10 (New York time) |
@@ -146,7 +146,7 @@ Computed on closed HTF candles (Higher timeframe, 240 = 4H by default; it has to
 | 0.5 rejections | At least N HTF candles of the same pullback wick to the 0.5 of an up leg and close back above | Off |
 | Quadrant reactions | Within the last bars, a candle's low tagged the 0, 25, 50, 75 or 100% level of a zone and it closed above it. Zones: last NWOG, last RTHOG, last bull / bear FVG of 1H and of the HTF, upper / lower wicks of the last 1H and HTF candles (zones under 4 NQ points ignored) | Consider |
 | PO3 | The candle in progress of the PO3 timeframe traded at least "min" points below its open (manipulation) and price is now above the open (expansion). With "PO3 also on", both candles have to show it | Off (Auto sets it) |
-| Premium / discount | The entry candle closes below the equilibrium (50%) of the dealing range: buy in discount, sell in premium. The range is the HTF major leg (origin to extreme, the leg of the OTE rejection), the previous trading day (the ICTlevels eq line) or the trading day so far. Optionally, continuation: after a close across the equilibrium, entries that way are also allowed until a candle trades back to it | Mandatory, HTF leg, no continuation |
+| Premium / discount | The entry candle closes below the equilibrium (50%) of the dealing range: buy in discount, sell in premium. The range is one of: **Session ranges** (default): the premarket range (07:00-09:00 New York) from 09:00 to 10:00, then the 09:30-10:00 range until 16:00; once a candle closes beyond the range in use its equilibrium failed and the HTF leg is used until the next range starts; other hours use the HTF leg. **HTF leg**: the HTF major leg (origin to extreme, the leg of the OTE rejection). **Previous day**: the previous trading day (the ICTlevels eq line). **Day so far**: the trading day up to the candle. Optionally, continuation: after a close across the equilibrium, entries that way are also allowed until a candle trades back to it | Mandatory, session ranges, no continuation |
 
 "At least N of the considered" (default 1) applies to the Consider ones. With every HTF indication Off, both directions are allowed.
 
