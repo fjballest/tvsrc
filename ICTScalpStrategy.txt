@@ -22,6 +22,9 @@
 //    bullish FVG below: short).
 //  - Liquidity draw: after an HTF swing low is taken, long (towards the highs); after a swing high, short.
 //  - Cotas triangles: the turtle soup / continuation triangles of ICTcotas (15m, 1H, 4H) agree.
+//  - Premium / discount: short only above the equilibrium (50%) of the dealing range, long only below it.
+//    The range is the HTF major leg (origin to extreme), the previous day or the day so far. Optionally a close
+//    across the equilibrium also allows continuation that way until price trades back to it.
 //
 // LTF entry indications. Triggers decide when to enter and which FVG sets the stop; at least one trigger has
 // to fire on the entry candle (triggers do not count towards N):
@@ -149,7 +152,20 @@ string po3Tf2In = input.string("None", "PO3 also on", options = ["None", "D", "4
      "5m", "3m"], group = G_H, inline = "po3b",
      tooltip = "A second PO3 timeframe: when set, both candles in progress have to show the PO3 in the trade "+
          "direction. Timeframes at or below the chart timeframe make no sense.")
-int hN = input.int(1, "At least N of the considered", minval = 0, maxval = 8, group = G_H,
+string hmPd = input.string(MAN, "Premium / discount", options = [OFF, CON, MAN], group = G_H, inline = "pd",
+     tooltip = "Equilibrium (50%) of the dealing range: short only when the entry candle closes above it "+
+         "(premium), long only when it closes below it (discount). Range: HTF leg is the major leg of the OTE "+
+         "rejection (from its origin to its extreme, on closed HTF candles); Previous day is the high and low of "+
+         "the previous trading day (its equilibrium is the ICTlevels eq line); Day so far is the high and low of "+
+         "the trading day up to this candle. Not affected by Auto. " + IMODE)
+string pdRng = input.string("HTF leg", "range", options = ["HTF leg", "Previous day", "Day so far"], group = G_H,
+     inline = "pd")
+bool pdCont = input.bool(false, "Premium / discount: also continuation after a close across the equilibrium",
+     group = G_H, tooltip = "When price closes across the equilibrium and keeps going without coming back to "+
+         "it, that is continuation, not a move to fade: a close above it also allows longs (in premium) until a "+
+         "candle trades back down to it, and a close below it also allows shorts (in discount) until a candle "+
+         "trades back up to it.")
+int hN = input.int(1, "At least N of the considered", minval = 0, maxval = 9, group = G_H,
      tooltip = "Consider indications that have to agree with the direction, besides the Mandatory ones. "+
          "Capped at the number of Consider indications. With every indication Off both directions are allowed.")
 bool hShow = input.bool(true, "Show the HTF OTE lines and draw targets", group = G_H,
@@ -1549,6 +1565,7 @@ htfCode() =>
     float i62 = mOk ? rx + ld * oteMin * mm : na
     float i705 = mOk ? rx + ld * (oteMin + oteMax) / 2 * mm : na
     float i79 = mOk ? rx + ld * oteMax * mm : na
+    float aEq = rr > 0 ? (ext + org) / 2 : na
     // --- liquidity draw
     bool tH = not na(sh) and high > sh
     bool tL = not na(sl) and low < sl
@@ -1601,11 +1618,37 @@ htfCode() =>
             dnC := dC.get(i)
     int bFvg = na(upN) and na(dnN) ? 0 : na(dnN) ? 1 : na(upN) ? -1 : (upN - close <= close - dnN ? 1 : -1)
     [bOte[1], bFvg[1], bLiq[1], a62[1], a705[1], a79[1], i62[1], i705[1], i79[1], upN[1], upC[1], dnN[1], dnC[1],
-         b50[1]]
+         b50[1], aEq[1]]
 
 string hRq = timeframe.in_seconds(hTf) > tfsecs ? hTf : timeframe.period
-[hbOte, hbFvg, hbLiq, hA62, hA705, hA79, hI62, hI705, hI79, hUpN, hUpC, hDnN, hDnC, hb50] = request.security(
+[hbOte, hbFvg, hbLiq, hA62, hA705, hA79, hI62, hI705, hI79, hUpN, hUpC, hDnN, hDnC, hb50, hEq] = request.security(
      syminfo.tickerid, hRq, htfCode(), lookahead = barmerge.lookahead_on)
+
+// premium / discount: equilibrium of the dealing range; long below it, short above it
+[pdH, pdL] = request.security(syminfo.tickerid, "D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
+var float dsH = na
+var float dsL = na
+if timeframe.change("D") or na(dsH)
+    dsH := high
+    dsL := low
+else
+    dsH := math.max(dsH, high)
+    dsL := math.min(dsL, low)
+float pdEq = pdRng == "HTF leg" ? hEq : pdRng == "Previous day" ? (pdH + pdL) / 2 : (dsH + dsL) / 2
+// continuation: 1 after a close above the equilibrium, -1 after a close below, 0 once price trades back to it
+var int pdX = 0
+if barstate.isconfirmed and not na(pdEq)
+    if pdX == 1 and low <= pdEq
+        pdX := 0
+    if pdX == -1 and high >= pdEq
+        pdX := 0
+    if not na(pdEq[1]) and close[1] <= pdEq[1] and close > pdEq
+        pdX := 1
+    if not na(pdEq[1]) and close[1] >= pdEq[1] and close < pdEq
+        pdX := -1
+pdOk(int dir) =>
+    (not na(pdEq) and (dir == 1 ? close < pdEq : close > pdEq)) or (pdCont and pdX == dir)
+plot(hShow and hmPd != OFF ? pdEq : na, "Equilibrium", color.new(color.purple, 20), 2, plot.style_linebr)
 
 plot(hShow ? hA62 : na, "HTF major 0.62", color.new(color.navy, 30), 1, plot.style_linebr)
 plot(hShow ? hA705 : na, "HTF major 0.705", color.new(color.navy, 0), 2, plot.style_linebr)
@@ -1762,16 +1805,18 @@ int p3A = po3Track(po3TfStr(po3Tf))
 int p3B = po3Track(po3TfStr(po3Tf2 == "None" ? "4H" : po3Tf2))
 int p3Sel = po3Tf2 == "None" ? p3A : p3A == p3B ? p3A : 0
 
-// Indications: 0..11 LTF (triggers 0..3), 12..19 HTF
-const int NIND = 20
+// Indications: 0..11 LTF (triggers 0..3), 12..20 HTF
+const int NIND = 21
 var array<string> indName = array.from("IFVG leaving", "IFVG return", "FVG return", "Sweep+OTE", "OTE", "Breaker",
      "Mit. block", "Liquidity", "HTF level", "HTF OTE line", "EQH/EQL", "Delivery", "HTF OTE rej.", "HTF FVG draw",
-     "HTF liq. draw", "Cotas triangles", "HTF blocks", "HTF 0.5 rej.", "Quadrants", "PO3")
+     "HTF liq. draw", "Cotas triangles", "HTF blocks", "HTF 0.5 rej.", "Quadrants", "PO3",
+     "Prem./disc.")
 var array<string> indShort = array.from("IFVGl", "IFVGr", "FVGr", "SwOTE", "OTE", "B", "MB", "Liq", "Lvl", "OTEl",
-     "EQ", "DLV", "hOTE", "hFVG", "hLiq", "Tri", "hBlk", "h50", "Quad", "PO3")
+     "EQ", "DLV", "hOTE", "hFVG", "hLiq", "Tri", "hBlk", "h50", "Quad", "PO3", "PD")
 var array<int> indMode = array.from(modeOf(emLeave), modeOf(emRet), modeOf(emFvg), modeOf(emSwp), modeOf(emOte),
      modeOf(emBrk), modeOf(emMb), modeOf(emLiq), modeOf(emLvl), modeOf(emOteL), modeOf(emEq), modeOf(emDlv),
-     modeOf(hmOte), modeOf(hmFvg), modeOf(hmLiq), modeOf(hmTri), modeOf(hmBlk), modeOf(hm50), modeOf(hmQuad), modeOf(hmPo3))
+     modeOf(hmOte), modeOf(hmFvg), modeOf(hmLiq), modeOf(hmTri), modeOf(hmBlk), modeOf(hm50), modeOf(hmQuad), modeOf(hmPo3),
+     modeOf(hmPd))
 
 // [pass, bit mask of the true indications] for indications i0..i1 with values v (index 0 is i0) and N.
 // Indications below i0 + nTrig are triggers: they never count towards N.
@@ -2455,8 +2500,8 @@ triAgree(int dir) =>
 
 // HTF bias of direction dir: [allowed, mask]
 htfAllow(int dir) =>
-    [ok, mask] = indCheck(12, 19, 0, array.from(hbOte == dir, hbFvg == dir, hbLiq == dir,
-         triAgree(dir), hbDir == dir, hb50 == dir, quadOk(dir), p3Sel == dir), hN)
+    [ok, mask] = indCheck(12, 20, 0, array.from(hbOte == dir, hbFvg == dir, hbLiq == dir,
+         triAgree(dir), hbDir == dir, hb50 == dir, quadOk(dir), p3Sel == dir, pdOk(dir)), hN)
     [ok, mask]
 
 // LTF entry of direction dir with FVG / IFVG f (kind 0 IFVG, 1 FVG, 2 sweep leg); t0..t3: the triggers that
@@ -2849,25 +2894,25 @@ if showTrades and simulate and statsOn and barstate.islast
 
 // ============================================================ exploration of combinations
 // Every trigger, whatever its setting, is a virtual trade (stop / take profit / trailing of Show Trades); its
-// result counts for the trigger alone and with every one or two of the 34 confirmations that were true.
-// Combination c = trigger * 596 + k, k: 0 alone, 1..34 one confirmation, 35..595 two.
+// result counts for the trigger alone and with every one or two of the 35 confirmations that were true.
+// Combination c = trigger * 631 + k, k: 0 alone, 1..35 one confirmation, 36..630 two.
 // Confirmations 14..21 are triangle patterns, 22..23 macro times, 24..27 quadrant reactions per zone kind,
-// 28..29 previous session trended / consolidated, 30..33 PO3 of D, 4H, 1H, 15m.
-const int EXC = 596
+// 28..29 previous session trended / consolidated, 30..33 PO3 of D, 4H, 1H, 15m, 34 premium / discount.
+const int EXC = 631
 const int EXTRI = 14
 var array<string> exTrig = array.from("IFVGl", "IFVGr", "SwOTE", "FVGr")
 var array<string> exCond = array.from("OTE", "B", "MB", "Liq", "Lvl", "OTEl", "EQ", "DLV", "hOTE", "hFVG", "hLiq",
-     "Tri", "hBlk", "h50", "T4s", "T4c", "T1s", "T1c", "T15s", "T15c", "Tall", "T4s+LC", "Mac", "MacH", "qNW", "qRTH", "qFVG", "qWk", "pT", "pC", "P3D", "P34", "P31", "P315")
+     "Tri", "hBlk", "h50", "T4s", "T4c", "T1s", "T1c", "T15s", "T15c", "Tall", "T4s+LC", "Mac", "MacH", "qNW", "qRTH", "qFVG", "qWk", "pT", "pC", "P3D", "P34", "P31", "P315", "PD")
 var array<int> exA = array.new<int>()
 var array<int> exB = array.new<int>()
 if barstate.isfirst
     exA.push(-1)
     exB.push(-1)
-    for a = 0 to 33
+    for a = 0 to 34
         exA.push(a)
         exB.push(-1)
-    for a = 0 to 32
-        for b = a + 1 to 33
+    for a = 0 to 33
+        for b = a + 1 to 34
             exA.push(a)
             exB.push(b)
 var array<int> exN = array.new<int>(4 * EXC, 0)
@@ -2910,7 +2955,7 @@ exAdd(array<int> cs, float pts) =>
 
 var array<VTrade> vts = array.new<VTrade>()
 
-// the 34 confirmations for a trade of direction dir on f (kind 0 IFVG, 1 FVG, 2 sweep leg)
+// the 35 confirmations for a trade of direction dir on f (kind 0 IFVG, 1 FVG, 2 sweep leg)
 exConds(int dir, FVG f, int kind) =>
     bool ote = kind == 0 ? (dir == 1 ? gBull.flagged : gBear.flagged) : kind == 2 ? true : oteFvg(dir, f)
     int sw = dir == 1 ? lastSweepL : lastSweepH
@@ -2924,7 +2969,7 @@ exConds(int dir, FVG f, int kind) =>
          triCode(0, dir) > 0 and triCode(1, dir) > 0 and triCode(2, dir) > 0,
          triCode(2, dir) == 1 and triCode(1, dir) == 2 and triCode(0, dir) == 2, inMac, inMacH,
          dir == 1 ? qNwB : qNwS, dir == 1 ? qRthB : qRthS, dir == 1 ? qFvgB : qFvgS, dir == 1 ? qWkB : qWkS, sesPrev == 1, sesPrev == 0,
-         p3D == dir, p34 == dir, p31 == dir, p315 == dir)
+         p3D == dir, p34 == dir, p31 == dir, p315 == dir, pdOk(dir))
 
 exOpen(int dir, int trig, FVG f, int kind, int id) =>
     [stp, tp, ok] = tradeLevels(dir, f)
@@ -3066,7 +3111,7 @@ kzName() =>
 armReport(int dir) =>
     [hOk, hM] = htfAllow(dir)
     string r = dir == 1 ? "L" : "S"
-    for i = 12 to 19
+    for i = 12 to 20
         if bitOn(hM, i)
             if i == 18
                 string q = ""

@@ -59,7 +59,7 @@ The default setup on any of them:
 | Part | Default |
 | ---- | ------- |
 | Trigger | FVG return |
-| HTF bias (4H) | Cotas triangles Mandatory ("15m turtle soup"), quadrant reactions Consider, N = 1 |
+| HTF bias (4H) | Cotas triangles Mandatory ("15m turtle soup"), premium / discount Mandatory (4H leg), quadrant reactions Consider, N = 1 |
 | LTF confirmations | Took liquidity Mandatory |
 | Back checks | EQH / EQL behind the entry within 30 points; highs / lows inside the FVG taken |
 | Time | London, NY AM and NY PM killzones, and hourly macros :50 to :10 (New York time) |
@@ -104,7 +104,7 @@ While armed, a small text cell next to the table (on its right, or on its left w
 | Part | Meaning |
 | ---- | ------- |
 | L / S | Long / short (both can show, in orange, when both are armed) |
-| Tri, hOTE, hFVG, hLiq, hBlk, h50 | HTF indications that agree (cotas triangles, OTE rejection, FVG draw, liquidity draw, respected blocks, 0.5 rejections) |
+| Tri, hOTE, hFVG, hLiq, hBlk, h50, PD | HTF indications that agree (cotas triangles, OTE rejection, FVG draw, liquidity draw, respected blocks, 0.5 rejections, premium / discount) |
 | Q:NW,RTH,FVG,Wk | Quadrant reaction, with the zones that reacted: NWOG, RTHOG, HTF FVGs, HTF wicks |
 | P3H4 P3H1 | PO3 timeframes that agree |
 | SSL / BSL | Sell-side (lows) / buy-side (highs) liquidity taken |
@@ -114,7 +114,7 @@ While armed, a small text cell next to the table (on its right, or on its left w
 
 ### HTF OTE lines and draw targets
 
-With "Show the HTF OTE lines and draw targets" on, the 0.62 / 0.705 / 0.79 levels of the HTF major leg (solid) and minor leg (dotted), the near edge of the HTF FVG drawing price up (red) or down (green), and the zone of the respected HTF breaker / mitigation block giving the direction (teal long, maroon short). They only show when the indications that use them are on.
+With "Show the HTF OTE lines and draw targets" on, the 0.62 / 0.705 / 0.79 levels of the HTF major leg (solid) and minor leg (dotted), the near edge of the HTF FVG drawing price up (red) or down (green), the zone of the respected HTF breaker / mitigation block giving the direction (teal long, maroon short), and the equilibrium of the premium / discount range (purple). They only show when the indications that use them are on.
 
 ## 4. Auto
 
@@ -146,6 +146,7 @@ Computed on closed HTF candles (Higher timeframe, 240 = 4H by default; it has to
 | 0.5 rejections | At least N HTF candles of the same pullback wick to the 0.5 of an up leg and close back above | Off |
 | Quadrant reactions | Within the last bars, a candle's low tagged the 0, 25, 50, 75 or 100% level of a zone and it closed above it. Zones: last NWOG, last RTHOG, last bull / bear FVG of 1H and of the HTF, upper / lower wicks of the last 1H and HTF candles (zones under 4 NQ points ignored) | Consider |
 | PO3 | The candle in progress of the PO3 timeframe traded at least "min" points below its open (manipulation) and price is now above the open (expansion). With "PO3 also on", both candles have to show it | Off (Auto sets it) |
+| Premium / discount | The entry candle closes below the equilibrium (50%) of the dealing range: buy in discount, sell in premium. The range is the HTF major leg (origin to extreme, the leg of the OTE rejection), the previous trading day (the ICTlevels eq line) or the trading day so far. Optionally, continuation: after a close across the equilibrium, entries that way are also allowed until a candle trades back to it | Mandatory, HTF leg, no continuation |
 
 "At least N of the considered" (default 1) applies to the Consider ones. With every HTF indication Off, both directions are allowed.
 
@@ -230,7 +231,7 @@ With Simulate trades on, the results table (default top right) has a row **All**
 | ----- | ------- |
 | IFVGl, IFVGr, FVGr, SwOTE | Triggers: IFVG leaving, IFVG return, FVG return, sweep + OTE |
 | OTE, B, MB, Liq, Lvl, OTEl, EQ, DLV | LTF confirmations |
-| hOTE, hFVG, hLiq, Tri, hBlk, h50, Quad, PO3 | HTF indications |
+| hOTE, hFVG, hLiq, Tri, hBlk, h50, Quad, PO3, PD | HTF indications |
 | Mac, MacH | Inside an ICT macro / an hourly macro |
 | pT, pC | Previous session trended / consolidated |
 | P3D, P34, P31, P315 | PO3 on D, 4H, 1H, 15m |
@@ -245,7 +246,7 @@ Only the main groups are listed; every input has a tooltip on TradingView.
 | Group | Settings |
 | ----- | -------- |
 | Auto | Auto on / off (section 4) |
-| HTF bias | Higher timeframe; the HTF indications and their parameters (triangles: agree, pattern, timeframes; blocks: timeframe, max bars; 0.5: at least; quadrants: bars and zones; PO3: timeframe, min points, second timeframe); at least N; show the HTF lines |
+| HTF bias | Higher timeframe; the HTF indications and their parameters (triangles: agree, pattern, timeframes; blocks: timeframe, max bars; 0.5: at least; quadrants: bars and zones; PO3: timeframe, min points, second timeframe; premium / discount: range, continuation); at least N; show the HTF lines |
 | LTF entries | Triggers, confirmations and their parameters (min leg, within, short-term pivots L / R); back checks; at least N |
 | EQH / EQL | Pivot length, tolerance (x ATR), kept per side, 3-candle swings (ICTlevels settings) |
 | Breakers, Mitigation blocks | Zone (last candle / whole sequence, full candle / body), swing length, kept, max bars to the pullback (FVGs+IFVG+OTE settings) |
@@ -297,7 +298,7 @@ ICTScalp contains copies of parts of FVGs+IFVG+OTE (FVGs, IFVGs, OTE, breakers, 
 | Problem | Answer |
 | ------- | ------ |
 | No signals at all | Check the conditions table: HTF cells ○ or Time ○ mean nothing can fire. With Auto, 1m only enters in NY PM and 5m only in NY AM |
-| Too few signals | Set Cotas triangles to Consider, or the pattern to "Agree"; turn off the macro filter; turn off Auto's PO3 by turning Auto off |
+| Too few signals | Set Premium / discount to Consider (it halves the entries), set Cotas triangles to Consider, or the pattern to "Agree"; turn off the macro filter; turn off Auto's PO3 by turning Auto off |
 | The table never turns yellow | Took liquidity is Mandatory: a short-term low / high has to be taken within the last 20 candles |
 | "Calculation timed out" | See section 10, Performance |
 | Results differ from the results document | The chart history moves with new candles; the figures are from one window on MNQ1! |
@@ -311,6 +312,7 @@ ICTScalp contains copies of parts of FVGs+IFVG+OTE (FVGs, IFVGs, OTE, breakers, 
 | IFVG | Inversion FVG: an FVG that price closed through, now acting the other way |
 | CE | Consequent encroachment: the midpoint of an FVG or wick |
 | OTE | Optimal trade entry: the 0.62-0.79 retracement band of a leg |
+| Equilibrium, premium, discount | The 50% of a dealing range; above it is premium (where to sell), below it discount (where to buy) |
 | PO3 | Power of three: accumulation, manipulation (a move against the bias from the open) and expansion |
 | NWOG / RTHOG | New week opening gap / regular trading hours opening gap |
 | EQH / EQL | Relative equal highs / lows (liquidity) |

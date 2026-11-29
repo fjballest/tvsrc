@@ -2,7 +2,7 @@
 
 Summary of the ICTScalp backtests, kept up to date as the script changes. Figures are NQ points per trade on MNQ, before costs (a round trip of commission and 1 tick of slippage each way is about 1 point).
 
-Last update: 2026-11-27. Section 0 is the five-year backtest that set the current Auto. Sections 1 to 5 are the earlier TradingView figures (script commit 38db50b): they cover only the few weeks or months of history the chart loads, which turned out to be the best stretch of the five years, so their averages are much higher than the long-run ones.
+Last update: 2026-11-29. Section 0 is the five-year backtest that set the current Auto, and section 0b the premium / discount filter added on top of it. Sections 1 to 5 are the earlier TradingView figures (script commit 38db50b): they cover only the few weeks or months of history the chart loads, which turned out to be the best stretch of the five years, so their averages are much higher than the long-run ones.
 
 ## 0. Five years of 1m data (2022-01 to 2026-11)
 
@@ -37,6 +37,32 @@ What the five years say about the parts of the setup (Auto off, points per trade
 - Quadrant reactions and took liquidity add little; took liquidity is in the way on 3m.
 - After about 1 point of costs, only 5m makes clearly more than costs. 1m to 3m make 1 to 2 points a trade net, and some years are negative.
 
+## 0b. Premium / discount filter (29 Nov 2026)
+
+The new HTF indication **Premium / discount** (Mandatory by default) lets ICTScalp short only above the equilibrium (50%) of the dealing range and buy only below it. Same data and tester as section 0: the real ICTScalpStrategy.txt with Auto on, the filter Off against Mandatory with the default range (the 4H major leg).
+
+| Chart | Off: trades | Pts/trade | PF | Max DD | Mandatory: trades | Pts/trade | PF | Max DD |
+| ----- | ----------- | --------- | -- | ------ | ----------------- | --------- | -- | ------ |
+| 1m | 591 | +2.44 | 1.15 | $1,114 | 288 | +3.16 | 1.21 | $975 |
+| 2m | 683 | +3.14 | 1.18 | $2,180 | 320 | **+8.25** | **1.52** | **$748** |
+| 3m | 1767 | +2.12 | 1.13 | $2,116 | 840 | +2.88 | 1.17 | $1,889 |
+| 5m | 204 | +15.65 | 1.65 | $1,348 | 94 | +19.01 | 1.74 | $1,070 |
+
+Net points by year, Mandatory (Off in brackets):
+
+| Chart | 2022 | 2023 | 2024 | 2025 | 2026 |
+| ----- | ---- | ---- | ---- | ---- | ---- |
+| 1m | +531 (+835) | -279 (-10) | +131 (-75) | +66 (-59) | +461 (+750) |
+| 2m | +687 (+433) | -172 (+203) | +694 (+430) | +20 (-633) | +1409 (+1709) |
+| 3m | +911 (+1758) | +470 (+345) | +435 (+411) | +442 (+202) | +158 (+1035) |
+| 5m | +42 (+86) | -290 (-368) | +158 (+463) | +61 (-6) | +1815 (+3019) |
+
+- The filter keeps about half of the trades and makes each one better on every timeframe, with a higher profit factor and a smaller drawdown. After the 1-point cost, 1m and 3m go from about +1.1 to +2 a trade.
+- 2m gains the most. Its loss in 2025 goes away, and the drawdown drops to a third.
+- Total points are lower on 1m, 3m and 5m because there are fewer trades. 5m's gain per trade comes mostly from 2026.
+- The Python port (bt5y) gives the same picture. It also tried the other ranges. The previous day is worse on 1m (+0.96 a trade) and 2m. The day so far is the best on 1m (+4.04, drawdown 234 points) but worse on 2m and 3m. So the 4H leg is the default everywhere.
+- Continuation (a close across the equilibrium also allows trades that way until price trades back to it, from the day journal note of 17 Nov) brings back some of the trades on every timeframe. On 3m it also raises the points a trade (+3.31 in the port), but on 1m, 2m and 5m it lowers them. It is an option, off by default.
+
 ## 1. Current default setup
 
 With **Auto** on (the default), the script picks the best settings found for the chart timeframe; the rest of the setup is common to all timeframes.
@@ -52,7 +78,7 @@ With **Auto** on (the default), the script picks the best settings found for the
 | Part | Setting |
 | ---- | ------- |
 | Trigger | FVG return only (IFVG leaving, IFVG return and sweep + OTE off) |
-| HTF bias (4H) | Cotas triangles Mandatory, pattern "15m turtle soup"; quadrant reactions Consider; the rest off |
+| HTF bias (4H) | Cotas triangles Mandatory, pattern "15m turtle soup"; premium / discount Mandatory (4H leg); quadrant reactions Consider; the rest off |
 | LTF confirmations | Took liquidity Mandatory; the rest off |
 | Back checks | EQH / EQL behind the entry taken (backEq), highs / lows inside the FVG taken (inFvgHi) |
 | Time | ICT killzones (London, NY AM, NY PM) and hourly macro :50 to :10, New York time |
@@ -203,4 +229,5 @@ Auto uses these results (section 1).
 - Previous session filter per timeframe: after a consolidation on 1m / 2m, after a trend on 5m.
 - 5m with PO3 4H + 1H combined with the previous session filter.
 - A 3m baseline without PO3, to see how much the 5m PO3 adds there.
+- Premium / discount range per timeframe in Auto (the day so far on 1m).
 - Checking the setup on other instruments (ES, DAX) and other history windows.
