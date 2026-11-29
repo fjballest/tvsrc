@@ -72,6 +72,13 @@ Ports (ICTlevels, ICTcotas and FVGS+IFVG+OTE):
 
 	md5 ICTlevels.txt	(md5sum on Linux)
 
+Trade captures (ICTScalp strategy trades over some days, to review):
+
+	python3 tools/scalpcaptures.py journal 2026-11-23 2026-11-27 scalpcaptures
+		one PNG per trade (1m, 2m, 3m, 5m) and index.csv with a
+		"why not" column; runs the strategy with pyjou (-p path,
+		default ~/u/trade/pyjou) on the day journal's candles.
+
 PDF manuals (doc/), with a table of contents after the title and PDF
 bookmarks from the headings:
 
