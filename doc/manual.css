@@ -9,3 +9,12 @@ code{font-family:"DejaVu Sans Mono",monospace;font-size:9pt;background:#f3f3f3;p
 pre{background:#f3f3f3;padding:6px;font-size:8.5pt;white-space:pre-wrap}
 tr{page-break-inside:avoid}
 h2,h3{page-break-after:avoid}
+header h1.title{margin-bottom:6px}
+#TOC{margin:10px 0 18px;padding:8px 12px;border:1px solid #ccc;background:#fafafa;page-break-after:always}
+#TOC ul{list-style:none;padding-left:16px;margin:2px 0}
+#TOC>ul{padding-left:0}
+#TOC>ul>li{margin-top:3px}
+#TOC>ul>li>a{font-weight:bold}
+#TOC ul ul{font-size:9.5pt}
+#TOC a{color:#222;text-decoration:none}
+#TOC h2#toc-title{font-size:13pt;margin:0 0 4px;border:none}

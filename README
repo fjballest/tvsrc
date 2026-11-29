@@ -72,13 +72,10 @@ Ports (ICTlevels, ICTcotas and FVGS+IFVG+OTE):
 
 	md5 ICTlevels.txt	(md5sum on Linux)
 
-PDF manuals (doc/), from the doc folder, for each document d:
+PDF manuals (doc/), with a table of contents after the title:
 
-	t=$(head -1 $d.md | sed 's/^# *//')
-	pandoc $d.md -s --css manual.css --embed-resources \
-		--metadata pagetitle="$t" -o /tmp/$d.html
-	chrome --headless --no-pdf-header-footer \
-		--print-to-pdf=$d.pdf /tmp/$d.html
+	sh tools/mkpdf.sh		rebuilds every doc/*.md that has a PDF
+	sh tools/mkpdf.sh doc/X.md	rebuilds doc/X.pdf
 
-	On the Mac "chrome" is
+	It runs pandoc (manual.css) and Chrome headless; on the Mac it finds
 	"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".
