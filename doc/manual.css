@@ -17,4 +17,4 @@ header h1.title{margin-bottom:6px}
 #TOC>ul>li>a{font-weight:bold}
 #TOC ul ul{font-size:9.5pt}
 #TOC a{color:#222;text-decoration:none}
-#TOC h2#toc-title{font-size:13pt;margin:0 0 4px;border:none}
+#TOC::before{content:"Contents";display:block;font-weight:bold;font-size:13pt;margin-bottom:4px}
