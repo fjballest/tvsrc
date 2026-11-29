@@ -66,6 +66,24 @@ var fib3 = input.float(0.705, "at", group = GF, inline="f3")
 var do4 = input.bool(true, "fib level #4", group=GF, inline="f4")
 var fib4 = input.float(0.79, "at", group=GF, inline="f4")
 var fibcol = input.color(color.rgb(120, 123, 134, 80), "color", group=GF)
+var dodyn = input.bool(false, "dynamic fibs: swing legs, as drawn by hand", group=GF,
+     tooltip="Instead of the fib at the margin, draw the fib of each swing leg on the chart: from its origin (level 1) "
+     + "to its end (level 0, the last high or low, moving with new extremes), with the fib levels above from the end "
+     + "to the right (past the last bar by the fib line width). A leg is the move between the last short-term swing high and low; the next opposite swing starts "
+     + "a new one; only the live legs are drawn. A close beyond its origin fails the leg (its 0.5 did not hold): it is removed and the bigger "
+     + "leg, drawn dashed, gives the range. The bigger leg runs from its origin to its extreme while price keeps "
+     + "the structure: in an up leg each swing low (swing bars above) that holds is protected, and a close below the "
+     + "protected low turns the leg down from the high it reached (mirrored for a down leg). After a retracement "
+     + "of at least the given fraction, a new extreme starts a new bigger leg from the end of the retracement. The purple steps are the equilibrium in use: the 0.5 of the short-term leg, or of the "
+     + "bigger leg once the short-term one failed.")
+var dynL = input.int(3, "short-term swing bars left / right", minval=1, group=GF, inline="dyn")
+var dynR = input.int(3, "", minval=1, group=GF, inline="dyn")
+var dynBig = input.bool(true, "also draw the bigger leg", group=GF)
+var dynReset = input.float(0.62, "bigger leg: new leg after a retracement of", minval=0.1, maxval=1.0, step=0.01,
+     group=GF, tooltip="When price retraced at least this much of the bigger leg and then makes a new extreme, the "
+     + "bigger leg starts again from the end of that retracement (shallower retracements keep the old origin).")
+var dyncol = input.color(color.new(color.blue, 20), "colors: short-term", group=GF, inline="dync")
+var dyncol2 = input.color(color.new(color.orange, 20), "bigger", group=GF, inline="dync")
 var textcol = input.color(color.blue, "text color", group=GF)
 
 GH="HTF OTE"
@@ -491,7 +509,7 @@ var float swhi = na
 var debug = false
 var int swhit = na
 var int swlot = na
-if compute and dofib and fibswing
+if compute and dofib and not dodyn and fibswing
     float xswlo  = ta.pivotlow(fL, oteswingleft, oteswingright)
     float xswhi = ta.pivothigh(fH, oteswingleft, oteswingright)
     chg = false
@@ -518,7 +536,7 @@ if compute and dofib and fibswing
             updatefibs(swhi, swlo, swhit, swlot)
         if debug
             line.new(swlot, swlo, swlot, swlo+1, extend = extend.both)
-else if compute and dofib and barstate.isnew and bar_index > lookival
+else if compute and dofib and not dodyn and barstate.isnew and bar_index > lookival
     hi = math.abs(ta.highestbars(fH, lookival))
     hh = fH[hi]
     li = math.abs(ta.lowestbars(fL, lookival))
@@ -537,13 +555,192 @@ method place(Fib f) =>
             f.lbl.set_x(last_bar_index + fiboff + fibwid)
     true
 
-if barstate.islast and dofib
+if barstate.islast and dofib and not dodyn
     f0.place()
     f100.place()
     f1.place()
     f2.place()
     f3.place()
     f4.place()
+
+// [DYN] dynamic fibs: the live short-term and bigger swing legs, drawn on the chart like the fibs drawn by hand in
+// the day journal (old ones are removed)
+type DLeg
+    float hi = na
+    float lo = na
+    int hb = na
+    int lb = na
+    bool fail = false
+    float prot = na     // structure leg: the swing that has to hold
+    float rx = na       // structure leg: retracement extreme since the end, and its bar
+    int rxb = na
+    line diag = na
+    array<line> lns = na
+
+dynLevels() =>
+    array<float> a = array.from(0.0, 1.0)
+    if do1
+        a.push(fib1)
+    if do2
+        a.push(fib2)
+    if do3
+        a.push(fib3)
+    if do4
+        a.push(fib4)
+    a
+
+// draw (new) or move the fib of leg g; the end is its newer extreme
+// remove the fib of leg g (a new leg replaces it, or it failed)
+method clear(DLeg g) =>
+    if not na(g.diag)
+        g.diag.delete()
+        g.diag := na
+    if not na(g.lns)
+        for l in g.lns
+            l.delete()
+        g.lns := na
+    true
+
+method draw(DLeg g, bool isnew, color c, string sty) =>
+    bool up = g.hb > g.lb
+    float e = up ? g.hi : g.lo
+    float o = up ? g.lo : g.hi
+    int eb = up ? g.hb : g.lb
+    int ob = up ? g.lb : g.hb
+    array<float> lv = dynLevels()
+    if isnew
+        g.clear()
+        g.diag := line.new(ob, o, eb, e, color = c, width = 2, style = sty)
+        g.lns := array.new<line>()
+        for [i, l] in lv
+            float p = e + l * (o - e)
+            g.lns.push(line.new(eb, p, bar_index + fibwid, p, color = l == 0.5 ? color.new(color.purple, 0) : c,
+                 width = l == 0.5 ? 2 : 1, style = sty))
+    else if not na(g.diag)
+        g.diag.set_xy1(ob, o)
+        g.diag.set_xy2(eb, e)
+        for [i, l] in lv
+            if i < g.lns.size()
+                float p = e + l * (o - e)
+                line ln = g.lns.get(i)
+                ln.set_xy1(eb, p)
+                ln.set_xy2(bar_index + fibwid, p)
+    true
+
+// one bar of leg g with the pivots ph / pl (found r bars after the pivot); returns its 0.5 (na once failed)
+method step(DLeg g, float ph, float pl, int r, bool show, color c, string sty) =>
+    bool nleg = false
+    if not na(ph)
+        if not na(g.hb) and not na(g.lb) and g.hb > g.lb
+            if ph >= g.hi
+                g.hi := ph
+                g.hb := bar_index - r
+        else
+            g.hi := ph
+            g.hb := bar_index - r
+            nleg := not na(g.lo)
+    if not na(pl)
+        if not na(g.hb) and not na(g.lb) and g.lb > g.hb
+            if pl <= g.lo
+                g.lo := pl
+                g.lb := bar_index - r
+        else
+            g.lo := pl
+            g.lb := bar_index - r
+            nleg := not na(g.hi)
+    if nleg
+        g.fail := false
+    bool ok = not na(g.hi) and not na(g.lo)
+    if ok and not nleg and not g.fail
+        if g.hb > g.lb
+            if fH > g.hi
+                g.hi := fH
+                g.hb := bar_index
+            if close < g.lo
+                g.fail := true
+        else
+            if fL < g.lo
+                g.lo := fL
+                g.lb := bar_index
+            if close > g.hi
+                g.fail := true
+    if g.fail
+        g.clear()
+    else if ok and show
+        g.draw(nleg, c, sty)
+    ok and not g.fail ? (g.hi + g.lo) / 2 : na
+
+// one bar of the structure leg g with the swing pivots ph / pl: an up leg runs from its origin (a low) to its
+// highest high; each swing low after the origin that holds is the protected low, and a close below it turns
+// the leg down, from the high it reached to the lowest low since (mirrored for a down leg). A new high after a
+// retracement of at least dynReset of the leg starts a new leg from the low of that retracement.
+method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
+    bool nleg = false
+    if na(g.hi)
+        g.hi := fH
+        g.lo := fL
+        g.hb := bar_index
+        g.lb := bar_index - 1
+        g.prot := fL
+    else if g.hb > g.lb
+        if not na(pl) and pl > g.lo
+            g.prot := math.max(g.prot, pl)
+        if close < g.prot
+            g.lo := na(g.rx) ? fL : math.min(g.rx, fL)
+            g.lb := na(g.rx) or fL < g.rx ? bar_index : g.rxb
+            g.prot := g.hi
+            g.rx := na
+            nleg := true
+        else if fH > g.hi
+            if not na(g.rx) and (g.hi - g.rx) >= dynReset * (g.hi - g.lo)
+                g.lo := g.rx
+                g.lb := g.rxb
+                g.prot := g.rx
+                nleg := true
+            g.hi := fH
+            g.hb := bar_index
+            g.rx := na
+        else if na(g.rx) or fL < g.rx
+            g.rx := fL
+            g.rxb := bar_index
+    else
+        if not na(ph) and ph < g.hi
+            g.prot := math.min(g.prot, ph)
+        if close > g.prot
+            g.hi := na(g.rx) ? fH : math.max(g.rx, fH)
+            g.hb := na(g.rx) or fH > g.rx ? bar_index : g.rxb
+            g.prot := g.lo
+            g.rx := na
+            nleg := true
+        else if fL < g.lo
+            if not na(g.rx) and (g.rx - g.lo) >= dynReset * (g.hi - g.lo)
+                g.hi := g.rx
+                g.hb := g.rxb
+                g.prot := g.rx
+                nleg := true
+            g.lo := fL
+            g.lb := bar_index
+            g.rx := na
+        else if na(g.rx) or fH > g.rx
+            g.rx := fH
+            g.rxb := bar_index
+    if show and (nleg or not na(g.diag))
+        g.draw(nleg, c, sty)
+    (g.hi + g.lo) / 2
+
+var DLeg dSmall = DLeg.new()
+var DLeg dBig = DLeg.new()
+float dPH1 = ta.pivothigh(fH, dynL, dynR)
+float dPH2 = ta.pivothigh(fH, oteswingleft, oteswingright)
+float dPL2 = ta.pivotlow(fL, oteswingleft, oteswingright)
+float dPL1 = ta.pivotlow(fL, dynL, dynR)
+float dEq1 = na
+float dEq2 = na
+if dodyn
+    dEq1 := dSmall.step(dPH1, dPL1, dynR, true, dyncol, line.style_solid)
+    dEq2 := dBig.stepStruct(dPH2, dPL2, dynBig, dyncol2, line.style_dashed)
+plot(dodyn ? (not na(dEq1) ? dEq1 : dEq2) : na, "dynamic equilibrium", color.new(color.purple, 30), 1,
+     plot.style_stepline)
 
 type OTE
     string tf // timeframe
