@@ -599,6 +599,24 @@ dynLevels() =>
         a.push(fib4)
     a
 
+// [DYN] the fibs are drawn by time (xloc.bar_time): a line can not start more than 10000 bars back by bar index, and
+// the bigger and opposite-side legs may be older. The bar times of the last DYNT bars give the time of a bar index
+DYNT = 50000
+var array<int> dynT = array.new<int>()
+if dodyn
+    dynT.push(time)
+    if dynT.size() > DYNT
+        dynT.shift()
+dynTime(int b) =>
+    int k = na(b) ? -1 : dynT.size() - 1 - (bar_index - b)
+    int t = na
+    if k >= 0 and k < dynT.size()
+        t := dynT.get(k)
+    t
+// the right end of the levels: fibwid bars past the last one
+dynRight() =>
+    time + fibwid * timeframe.in_seconds() * 1000
+
 // draw (new) or move the fib of leg g; the end is its newer extreme
 // remove the fib of leg g (a new leg replaces it, or it failed)
 method clear(DLeg g) =>
@@ -622,29 +640,36 @@ method draw(DLeg g, bool isnew, color c, string sty) =>
     int eb = up ? g.hb : g.lb
     int ob = up ? g.lb : g.hb
     array<float> lv = dynLevels()
-    if isnew
+    int ot = dynTime(ob)
+    int et = dynTime(eb)
+    int rt = dynRight()
+    // a leg older than the kept bar times is not drawn
+    if na(ot) or na(et)
         g.clear()
-        g.diag := line.new(ob, o, eb, e, color = c, width = 2, style = sty)
+    else if isnew
+        g.clear()
+        g.diag := line.new(ot, o, et, e, xloc = xloc.bar_time, color = c, width = 2, style = sty)
         g.lns := array.new<line>()
         g.lbs := array.new<label>()
         for [i, l] in lv
             float p = e + l * (o - e)
             color lc = l == 0.5 ? color.new(color.purple, 0) : c
-            g.lns.push(line.new(eb, p, bar_index + fibwid, p, color = lc, width = l == 0.5 ? 2 : 1, style = sty))
+            g.lns.push(line.new(et, p, rt, p, xloc = xloc.bar_time, color = lc, width = l == 0.5 ? 2 : 1,
+                 style = sty))
             // [DYN] the level value to the right of its line
-            g.lbs.push(label.new(bar_index + fibwid, p, str.tostring(l), style = label.style_label_left,
+            g.lbs.push(label.new(rt, p, str.tostring(l), xloc = xloc.bar_time, style = label.style_label_left,
                  color = color.new(color.white, 100), textcolor = lc, size = size.small))
     else if not na(g.diag)
-        g.diag.set_xy1(ob, o)
-        g.diag.set_xy2(eb, e)
+        g.diag.set_xy1(ot, o)
+        g.diag.set_xy2(et, e)
         for [i, l] in lv
             if i < g.lns.size()
                 float p = e + l * (o - e)
                 line ln = g.lns.get(i)
-                ln.set_xy1(eb, p)
-                ln.set_xy2(bar_index + fibwid, p)
+                ln.set_xy1(et, p)
+                ln.set_xy2(rt, p)
                 if not na(g.lbs) and i < g.lbs.size()
-                    g.lbs.get(i).set_xy(bar_index + fibwid, p)
+                    g.lbs.get(i).set_xy(rt, p)
     true
 
 // one bar of leg g with the pivots ph / pl (found r bars after the pivot); returns its 0.5 (na once failed)
@@ -809,6 +834,17 @@ if dodyn and dynOpp
             if fH > oLx.get(k)
                 oLx.set(k, fH)
                 oLxb.set(k, bar_index)
+    // swings older than the kept bar times are dropped (they could not be drawn)
+    while oHb.size() > 0 and oHb.first() <= bar_index - DYNT
+        oHp.shift()
+        oHb.shift()
+        oHx.shift()
+        oHxb.shift()
+    while oLb.size() > 0 and oLb.first() <= bar_index - DYNT
+        oLp.shift()
+        oLb.shift()
+        oLx.shift()
+        oLxb.shift()
     // new short-term swings (dynR bars ago)
     if not na(dPH1)
         while oHp.size() > 0 and dPH1 >= oHp.last()
