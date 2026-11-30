@@ -86,6 +86,13 @@ var dynReset = input.float(0.62, "bigger leg: new leg after a retracement of", m
      + "bigger leg starts again from the end of that retracement (shallower retracements keep the old origin).")
 var dyncol = input.color(color.new(color.blue, 20), "colors: short-term", group=GF, inline="dync")
 var dyncol2 = input.color(color.new(color.orange, 20), "bigger", group=GF, inline="dync")
+var dynOpp = input.bool(true, "OTE on the other side of price", group=GF, inline="dyno",
+     tooltip="Dynamic fibs: also the fib of a leg in the opposite direction to the live leg, so there are OTE levels "
+     + "on both sides of price. When the live leg is up (its OTE below price) it is the down leg from the most recent "
+     + "short-term swing high not taken out since, to the lowest low after it, whose OTE (from the fib level #2, 0.62) "
+     + "is above price; if the nearest swing high is not high enough for that, older, higher ones are tried, so it "
+     + "may come from a larger move. Mirrored when the live leg is down. Drawn dotted.")
+var dyncol3 = input.color(color.new(color.teal, 20), "color", group=GF, inline="dyno")
 var textcol = input.color(color.blue, "text color", group=GF)
 
 GH="HTF OTE"
@@ -752,6 +759,94 @@ float dEq2 = na
 if dodyn
     dEq1 := dSmall.step(dPH1, dPL1, dynR, true, dyncol, line.style_solid)
     dEq2 := dBig.stepStruct(dPH2, dPL2, dynBig, dyncol2, line.style_dashed)
+// [OPP] OTE on the other side of price: the short-term swing highs not taken out since (a falling staircase, oldest
+// highest), each with the lowest low after it; the mirror for swing lows. The opposite leg is the newest of them whose
+// OTE lies beyond price, so a larger (older) move is used when the nearest swing is too small
+var array<float> oHp = array.new<float>()   // swing high price, its bar; lowest low since, its bar
+var array<int> oHb = array.new<int>()
+var array<float> oHx = array.new<float>()
+var array<int> oHxb = array.new<int>()
+var array<float> oLp = array.new<float>()   // swing low price, its bar; highest high since, its bar
+var array<int> oLb = array.new<int>()
+var array<float> oLx = array.new<float>()
+var array<int> oLxb = array.new<int>()
+var DLeg dOpp = DLeg.new()
+oPop(array<float> p, array<int> pb, array<float> x, array<int> xb) =>
+    p.pop()
+    pb.pop()
+    x.pop()
+    xb.pop()
+    true
+oPush(array<float> p, array<int> pb, array<float> x, array<int> xb, float pv, int pbv, float xv, int xbv) =>
+    p.push(pv)
+    pb.push(pbv)
+    x.push(xv)
+    xb.push(xbv)
+    if p.size() > 100
+        p.shift()
+        pb.shift()
+        x.shift()
+        xb.shift()
+    true
+// the extreme of the dynR bars after a swing found now (the swing bar itself left out), and its bar
+float oAftL = ta.lowest(fL, dynR)
+int oAftLb = bar_index + ta.lowestbars(fL, dynR)
+float oAftH = ta.highest(fH, dynR)
+int oAftHb = bar_index + ta.highestbars(fH, dynR)
+if dodyn and dynOpp
+    // highs taken out (the newest are the lowest) are dropped; the others keep the lowest low since
+    while oHp.size() > 0 and fH > oHp.last()
+        oPop(oHp, oHb, oHx, oHxb)
+    if oHp.size() > 0
+        for k = 0 to oHp.size() - 1
+            if fL < oHx.get(k)
+                oHx.set(k, fL)
+                oHxb.set(k, bar_index)
+    while oLp.size() > 0 and fL < oLp.last()
+        oPop(oLp, oLb, oLx, oLxb)
+    if oLp.size() > 0
+        for k = 0 to oLp.size() - 1
+            if fH > oLx.get(k)
+                oLx.set(k, fH)
+                oLxb.set(k, bar_index)
+    // new short-term swings (dynR bars ago)
+    if not na(dPH1)
+        while oHp.size() > 0 and dPH1 >= oHp.last()
+            oPop(oHp, oHb, oHx, oHxb)
+        oPush(oHp, oHb, oHx, oHxb, dPH1, bar_index - dynR, oAftL, oAftLb)
+    if not na(dPL1)
+        while oLp.size() > 0 and dPL1 <= oLp.last()
+            oPop(oLp, oLb, oLx, oLxb)
+        oPush(oLp, oLb, oLx, oLxb, dPL1, bar_index - dynR, oAftH, oAftHb)
+    // the live leg: the short-term one, or the bigger one once it failed
+    bool liveUp = not na(dEq1) ? dSmall.hb > dSmall.lb : dBig.hb > dBig.lb
+    float oR = do2 ? fib2 : 0.62
+    int pick = -1
+    if liveUp and oHp.size() > 0
+        for k = oHp.size() - 1 to 0
+            if oHx.get(k) + oR * (oHp.get(k) - oHx.get(k)) > close
+                pick := k
+                break
+    else if not liveUp and oLp.size() > 0
+        for k = oLp.size() - 1 to 0
+            if oLx.get(k) - oR * (oLx.get(k) - oLp.get(k)) < close
+                pick := k
+                break
+    if pick < 0
+        dOpp.clear()
+    else
+        float nh = liveUp ? oHp.get(pick) : oLx.get(pick)
+        int nhb = liveUp ? oHb.get(pick) : oLxb.get(pick)
+        float nl = liveUp ? oHx.get(pick) : oLp.get(pick)
+        int nlb = liveUp ? oHxb.get(pick) : oLb.get(pick)
+        // a new fib when its origin (or direction) changes; else the end moves
+        bool onew = na(dOpp.diag) or (liveUp ? dOpp.hb != nhb or dOpp.hb > dOpp.lb : dOpp.lb != nlb or dOpp.lb > dOpp.hb)
+        dOpp.hi := nh
+        dOpp.hb := nhb
+        dOpp.lo := nl
+        dOpp.lb := nlb
+        dOpp.draw(onew, dyncol3, line.style_dotted)
+
 // [DYN] the equilibrium in use only in the status line and data window: drawn, it ran along the whole chart
 plot(dodyn ? (not na(dEq1) ? dEq1 : dEq2) : na, "dynamic equilibrium", color.new(color.purple, 30), 1,
      plot.style_stepline, display = display.status_line + display.data_window)
