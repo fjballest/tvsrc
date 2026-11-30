@@ -666,7 +666,8 @@ method draw(DLeg g, bool isnew, color c, string sty) =>
         g.lbs := array.new<label>()
         for [i, l] in lv
             float p = e + l * (o - e)
-            color lc = l == 0.5 ? color.new(color.purple, 0) : c
+            // the 0.5 in the leg's color and style too, so it matches its OTE (only thicker)
+            color lc = c
             g.lns.push(line.new(et, p, rt, p, xloc = xloc.bar_time, color = lc, width = l == 0.5 ? 2 : 1,
                  style = sty))
             // [DYN] the level value to the right of its line
