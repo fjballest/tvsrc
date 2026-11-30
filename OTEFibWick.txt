@@ -1,5 +1,5 @@
 //@version=6
-indicator("OTEFibWick", overlay=true, max_boxes_count=500, max_lines_count=500)
+indicator("OTEFibWick", overlay=true, max_boxes_count=500, max_lines_count=500, max_labels_count=500)
 
 // Misc tools combined.
 
@@ -74,8 +74,10 @@ var dodyn = input.bool(false, "dynamic fibs: swing legs, as drawn by hand", grou
      + "leg, drawn dashed, gives the range. The bigger leg runs from its origin to its extreme while price keeps "
      + "the structure: in an up leg each swing low (swing bars above) that holds is protected, and a close below the "
      + "protected low turns the leg down from the high it reached (mirrored for a down leg). After a retracement "
-     + "of at least the given fraction, a new extreme starts a new bigger leg from the end of the retracement. The purple steps are the equilibrium in use: the 0.5 of the short-term leg, or of the "
-     + "bigger leg once the short-term one failed.")
+     + "of at least the given fraction, a new extreme starts a new bigger leg from the end of the retracement. Each level "
+     + "has its value written to the right of its line. The equilibrium in use (the 0.5 of the short-term leg, or of the "
+     + "bigger leg once the short-term one failed) is shown only in the status line and data window, not drawn "
+     + "along the chart.")
 var dynL = input.int(3, "short-term swing bars left / right", minval=1, group=GF, inline="dyn")
 var dynR = input.int(3, "", minval=1, group=GF, inline="dyn")
 var dynBig = input.bool(true, "also draw the bigger leg", group=GF)
@@ -576,6 +578,7 @@ type DLeg
     int rxb = na
     line diag = na
     array<line> lns = na
+    array<label> lbs = na   // level values, right of the lines
 
 dynLevels() =>
     array<float> a = array.from(0.0, 1.0)
@@ -599,6 +602,10 @@ method clear(DLeg g) =>
         for l in g.lns
             l.delete()
         g.lns := na
+    if not na(g.lbs)
+        for b in g.lbs
+            b.delete()
+        g.lbs := na
     true
 
 method draw(DLeg g, bool isnew, color c, string sty) =>
@@ -612,10 +619,14 @@ method draw(DLeg g, bool isnew, color c, string sty) =>
         g.clear()
         g.diag := line.new(ob, o, eb, e, color = c, width = 2, style = sty)
         g.lns := array.new<line>()
+        g.lbs := array.new<label>()
         for [i, l] in lv
             float p = e + l * (o - e)
-            g.lns.push(line.new(eb, p, bar_index + fibwid, p, color = l == 0.5 ? color.new(color.purple, 0) : c,
-                 width = l == 0.5 ? 2 : 1, style = sty))
+            color lc = l == 0.5 ? color.new(color.purple, 0) : c
+            g.lns.push(line.new(eb, p, bar_index + fibwid, p, color = lc, width = l == 0.5 ? 2 : 1, style = sty))
+            // [DYN] the level value to the right of its line
+            g.lbs.push(label.new(bar_index + fibwid, p, str.tostring(l), style = label.style_label_left,
+                 color = color.new(color.white, 100), textcolor = lc, size = size.small))
     else if not na(g.diag)
         g.diag.set_xy1(ob, o)
         g.diag.set_xy2(eb, e)
@@ -625,6 +636,8 @@ method draw(DLeg g, bool isnew, color c, string sty) =>
                 line ln = g.lns.get(i)
                 ln.set_xy1(eb, p)
                 ln.set_xy2(bar_index + fibwid, p)
+                if not na(g.lbs) and i < g.lbs.size()
+                    g.lbs.get(i).set_xy(bar_index + fibwid, p)
     true
 
 // one bar of leg g with the pivots ph / pl (found r bars after the pivot); returns its 0.5 (na once failed)
@@ -739,8 +752,9 @@ float dEq2 = na
 if dodyn
     dEq1 := dSmall.step(dPH1, dPL1, dynR, true, dyncol, line.style_solid)
     dEq2 := dBig.stepStruct(dPH2, dPL2, dynBig, dyncol2, line.style_dashed)
+// [DYN] the equilibrium in use only in the status line and data window: drawn, it ran along the whole chart
 plot(dodyn ? (not na(dEq1) ? dEq1 : dEq2) : na, "dynamic equilibrium", color.new(color.purple, 30), 1,
-     plot.style_stepline)
+     plot.style_stepline, display = display.status_line + display.data_window)
 
 type OTE
     string tf // timeframe
