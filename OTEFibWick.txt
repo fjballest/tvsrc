@@ -84,6 +84,11 @@ var dynBig = input.bool(true, "also draw the bigger leg", group=GF)
 var dynReset = input.float(0.62, "bigger leg: new leg after a retracement of", minval=0.1, maxval=1.0, step=0.01,
      group=GF, tooltip="When price retraced at least this much of the bigger leg and then makes a new extreme, the "
      + "bigger leg starts again from the end of that retracement (shallower retracements keep the old origin).")
+var dynHeld = input.bool(true, "bigger leg: fib from the last swing that held", group=GF,
+     tooltip="On: the bigger leg's fib is drawn to its extreme from the last swing that held where the OTE is still "
+     + "useful (in an up leg the newest swing low not taken out since, e.g. the Asia low, unless price already went "
+     + "below the fib level #4, 0.79, of the leg from it; then older, lower ones), not from the origin of the whole "
+     + "move. Off: from the origin.")
 var dyncol = input.color(color.new(color.blue, 20), "colors: short-term", group=GF, inline="dync")
 var dyncol2 = input.color(color.new(color.orange, 20), "bigger", group=GF, inline="dync")
 var dynOpp = input.bool(true, "OTE on the other side of price", group=GF, inline="dyno",
@@ -580,7 +585,12 @@ type DLeg
     int hb = na
     int lb = na
     bool fail = false
-    float prot = na     // structure leg: the swing that has to hold
+    float prot = na     // structure leg: the swing that has to hold, and its bar
+    int protb = na
+    float org = na      // drawn origin when not the leg's own (the bigger leg from the swing that held), its bar
+    int orgb = na
+    array<float> hp = na    // bigger leg: the swings that held since its origin (the origin first), and their bars
+    array<int> hpb = na
     float rx = na       // structure leg: retracement extreme since the end, and its bar
     int rxb = na
     line diag = na
@@ -639,6 +649,9 @@ method draw(DLeg g, bool isnew, color c, string sty) =>
     float o = up ? g.lo : g.hi
     int eb = up ? g.hb : g.lb
     int ob = up ? g.lb : g.hb
+    if not na(g.org)
+        o := g.org
+        ob := g.orgb
     array<float> lv = dynLevels()
     int ot = dynTime(ob)
     int et = dynTime(eb)
@@ -727,13 +740,16 @@ method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
         g.hb := bar_index
         g.lb := bar_index - 1
         g.prot := fL
+        g.protb := bar_index - 1
     else if g.hb > g.lb
-        if not na(pl) and pl > g.lo
-            g.prot := math.max(g.prot, pl)
+        if not na(pl) and pl > g.lo and pl > g.prot
+            g.prot := pl
+            g.protb := bar_index - oteswingright
         if close < g.prot
             g.lo := na(g.rx) ? fL : math.min(g.rx, fL)
             g.lb := na(g.rx) or fL < g.rx ? bar_index : g.rxb
             g.prot := g.hi
+            g.protb := g.hb
             g.rx := na
             nleg := true
         else if fH > g.hi
@@ -741,6 +757,7 @@ method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
                 g.lo := g.rx
                 g.lb := g.rxb
                 g.prot := g.rx
+                g.protb := g.rxb
                 nleg := true
             g.hi := fH
             g.hb := bar_index
@@ -749,12 +766,14 @@ method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
             g.rx := fL
             g.rxb := bar_index
     else
-        if not na(ph) and ph < g.hi
-            g.prot := math.min(g.prot, ph)
+        if not na(ph) and ph < g.hi and ph < g.prot
+            g.prot := ph
+            g.protb := bar_index - oteswingright
         if close > g.prot
             g.hi := na(g.rx) ? fH : math.max(g.rx, fH)
             g.hb := na(g.rx) or fH > g.rx ? bar_index : g.rxb
             g.prot := g.lo
+            g.protb := g.lb
             g.rx := na
             nleg := true
         else if fL < g.lo
@@ -762,6 +781,7 @@ method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
                 g.hi := g.rx
                 g.hb := g.rxb
                 g.prot := g.rx
+                g.protb := g.rxb
                 nleg := true
             g.lo := fL
             g.lb := bar_index
@@ -769,9 +789,49 @@ method stepStruct(DLeg g, float ph, float pl, bool show, color c, string sty) =>
         else if na(g.rx) or fH > g.rx
             g.rx := fH
             g.rxb := bar_index
+    // [HELD] the fib from the last swing that held before the extreme whose OTE is still useful (price not past
+    // the fib level #4, 0.79, of the leg from it), not from the origin of the whole move. The swings that held
+    // since the origin are a staircase (in an up leg, rising lows not taken out since); the newest one that
+    // works is used, else older ones, else the origin
+    bool gup = g.hb > g.lb
+    if nleg or na(g.hp)
+        g.hp := array.from(gup ? g.lo : g.hi)
+        g.hpb := array.from(gup ? g.lb : g.hb)
+    else if gup
+        while g.hp.size() > 1 and fL < g.hp.last()
+            g.hp.pop()
+            g.hpb.pop()
+        if not na(pl) and pl > g.lo and bar_index - oteswingright > g.hpb.first()
+            while g.hp.size() > 1 and g.hp.last() >= pl
+                g.hp.pop()
+                g.hpb.pop()
+            g.hp.push(pl)
+            g.hpb.push(bar_index - oteswingright)
+    else
+        while g.hp.size() > 1 and fH > g.hp.last()
+            g.hp.pop()
+            g.hpb.pop()
+        if not na(ph) and ph < g.hi and bar_index - oteswingright > g.hpb.first()
+            while g.hp.size() > 1 and g.hp.last() <= ph
+                g.hp.pop()
+                g.hpb.pop()
+            g.hp.push(ph)
+            g.hpb.push(bar_index - oteswingright)
+    g.org := na
+    g.orgb := na
+    if dynHeld
+        float x = gup ? g.hi : g.lo
+        int xb = gup ? g.hb : g.lb
+        float r79 = do4 ? fib4 : 0.79
+        for k = g.hp.size() - 1 to 0
+            float h = g.hp.get(k)
+            if g.hpb.get(k) <= xb and (gup ? close >= x - r79 * (x - h) : close <= x + r79 * (h - x))
+                g.org := h
+                g.orgb := g.hpb.get(k)
+                break
     if show and (nleg or not na(g.diag))
         g.draw(nleg, c, sty)
-    (g.hi + g.lo) / 2
+    dynHeld and not na(g.org) ? ((g.hb > g.lb ? g.hi : g.lo) + g.org) / 2 : (g.hi + g.lo) / 2
 
 var DLeg dSmall = DLeg.new()
 var DLeg dBig = DLeg.new()
