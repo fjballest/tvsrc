@@ -82,8 +82,7 @@ Trade captures (ICTScalp strategy trades over some days, to review):
 PDF manuals (doc/), with a table of contents after the title and PDF
 bookmarks from the headings:
 
-	sh tools/mkpdf.sh		rebuilds every doc/*.md that has a PDF
-	sh tools/mkpdf.sh doc/X.md	rebuilds doc/X.pdf
+	md2pdf			rebuilds the PDF of every doc/*.md
+	md2pdf doc/X.md		rebuilds doc/X.pdf
 
-	It runs pandoc with WeasyPrint as the PDF engine (doc/manual.css).
-	MacPorts: sudo port install pandoc py-weasyprint
+	md2pdf is the generic one in ~/bin (see ~/bin/guide).
