@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 9a99f68e7a04e765abec62622a6259a4, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 415f618ade124a4f1f52bae898c36eb1, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -471,6 +471,8 @@ class FVGSIFVGOTE {
         // FVGs
         this.lfvgs = []; this.sfvgs = []; this.fpfvgs = []; this.keptIf = []; this.pendF = [];
         this.sbLast = -1; // [SB] day and window of the last silver bullet FVG
+        this.sbF = null; // [SB] its FVG
+        this.sbFail = false; // [SB] closed through
         // [REL] live FVGs not shown (yet), small drawn FVGs just filled (swing check), boxes near the price
         this.relF = []; this.relS = []; this.relB = [];
         this.otePL = null; this.otePLb = null; this.otePH = null; this.otePHb = null; // [OTEF] last chart swings
@@ -827,6 +829,8 @@ class FVGSIFVGOTE {
         }
 
         // ---- FVGs
+        // [SB] the silver bullet FVG failed: a close through it
+        if (this.sbF && !this.sbFail && this.isDone(this.sbF, this.o, this.c)) this.sbFail = true;
         if (Math.floor(this.loc.mod / 60) !== this.fph) { this.hasfp = false; this.hasifp = false; this.fpKept = false; }
         let lastlongfvg = null, lastshortfvg = null;
         if (j >= 3) {
@@ -850,15 +854,8 @@ class FVGSIFVGOTE {
                     f.aplus = P.deAplus && mssBar !== null && j - mssBar <= 3;
                     f.disp = deDispOK;
                     if (islong) lastlongfvg = f; else lastshortfvg = f;
-                    // [SB] the first FVG (either bias) whose completing candle ([1]) opens in a silver bullet
-                    // window (New York 3-4 AM, 10-11 AM, 2-3 PM) gets the SB label and border
-                    if (P.sbOn && j >= 1 && this.tfsecs <= 120) { // a 1m / 2m concept, like the 1PFVGs
-                        const li = localInfo(this.T[j - 1], "America/New_York");
-                        const hr = Math.floor(li.mod / 60);
-                        const w = hr === 3 ? 1 : hr === 10 ? 2 : hr === 14 ? 3 : 0;
-                        const key = li.day * 10 + w;
-                        if (w > 0 && key !== this.sbLast) { f.sb = true; this.sbLast = key; }
-                    }
+                    // [SB] displacement middle candle, whatever the Delivery Engine options
+                    f.dsp = fk === 3 ? deDispOK : deDispOK || gt(this.deRange[j - 1], this.deStd[j - 1]);
                     if (!this.hasifp && this.hasfp && this.fpKept && P.doifp && this.fpfvgs.length > 0) {
                         const fp = this.fpfvgs[this.fpfvgs.length - 1];
                         if (fp.islong !== f.islong) {
@@ -886,7 +883,15 @@ class FVGSIFVGOTE {
                         this.fpfvgs.push(f);
                         this.clearlastfp();
                     } else if (!this.fponly && !f.isifp && (!P.deDisp || deDispOK)) {
-                        this.route(f);
+                        const key = this.sbKey(j); // [SB]
+                        const sbNew = this.sbTake(f, key);
+                        if (this.route(f, sbNew) && sbNew) {
+                            if (key === this.sbLast && this.sbF) this.sbOff(this.sbF);
+                            f.sb = true;
+                            this.sbF = f;
+                            this.sbLast = key;
+                            this.sbFail = false;
+                        }
                     } else {
                         this.kill(f);
                     }
@@ -1213,7 +1218,7 @@ class FVGSIFVGOTE {
         return {
             hi, lo, ce, islong, start, end: null, rect: null, celine: null, isfp: false, iswfp: false, isffp: false, isifp: false, fptmp: false,
             sbar: null, hiln: null, loln: null, kept: false, kdir: 0, khold: null, dup: null, cand: false, own: false, ceOwn: false,
-            shown: false, aplus: false, disp: false, brk: false, brkD: 0, mbD: 0,
+            shown: false, aplus: false, disp: false, dsp: false, brk: false, brkD: 0, mbD: 0,
             lblD: 0, ote: false, sb: false, oLo: null, oHi: null,
             swp: false, ext: false, dbar: null   // [REL] last FVG before a sweep, extended by a merge, bar filled
         };
@@ -1543,14 +1548,46 @@ class FVGSIFVGOTE {
         }
         return r;
     }
-    route(f) {
+    // [SB] silver bullet windows in New York time (3-4 AM, 10-11 AM, 2-3 PM): day and window of the candle that
+    // completes the FVG ([1]), 0 outside them or above 2m
+    sbKey(j) {
+        if (!this.P.sbOn || j < 1 || this.tfsecs > 120) return 0; // a 1m / 2m concept, like the 1PFVGs
+        const li = localInfo(this.T[j - 1], "America/New_York");
+        const hr = Math.floor(li.mod / 60);
+        const w = hr === 3 ? 1 : hr === 10 ? 2 : hr === 14 ? 3 : 0;
+        return w === 0 ? 0 : li.day * 10 + w;
+    }
+    // [SB] the first FVG drawn in the window takes the SB; a later one takes it when the SB one failed, or when the
+    // SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement
+    sbTake(f, key) {
+        if (key === 0) return false;
+        const g = this.sbF;
+        if (key !== this.sbLast || !g) return true;
+        return this.sbFail || (!g.dsp && f.dsp && f.hi - f.lo > g.hi - g.lo && f.sbar - g.sbar <= 5);
+    }
+    // [SB] no longer the silver bullet FVG: plain border and label
+    sbOff(f) {
+        f.sb = false;
+        if (f.kept || f.cand) return;
+        if (f.rect) {
+            f.rect.border = this.lnColor(f);
+            f.rect.bw = this.bw(f);
+            f.rect.text = this.fvgLbl(f);
+        }
+        if (f.hiln) {
+            f.hiln.color = this.lnColor(f); f.hiln.width = this.bw(f);
+            f.loln.color = this.lnColor(f); f.loln.width = this.bw(f);
+        }
+    }
+    // force: shown whatever the filter (a silver bullet FVG). True when it is drawn as a new FVG
+    route(f, force = false) {
         const s = this.fs;
         const d = this.findDup(f);
         let shown = false;
         if (d) {
             f.dup = d;
             this.mergeZone(d, f);
-        } else if (this.fltOff) {
+        } else if (this.fltOff || force) {
             shown = true;
         } else if (s.post < this.flN) {
             shown = true;
@@ -1565,6 +1602,7 @@ class FVGSIFVGOTE {
                 if (this.relF.length > 300) this.relF.shift();
             }
         }
+        return shown;
     }
     reveal(f) {
         const d = f.kept ? null : this.findDup(f);

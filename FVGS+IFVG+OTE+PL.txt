@@ -81,8 +81,11 @@ doifvg = input.bool(true, "IFVGs", group = GRP_EN, inline = "en",
 var dowick = input.bool(true, "Wick C.E.", group = GRP_EN, inline = "en",
     tooltip = "Draw the C.E. of candle wicks.")
 var sbOn = input.bool(true, "Silver bullet", group = GRP_EN, inline = "en",
-    tooltip = "On 1m and 2m charts, the first FVG (either bias) formed in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York "+
-        "time) gets SB in its label and the SB border (color and width in FVG Settings).")
+    tooltip = "On 1m and 2m charts, the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York "+
+        "time) gets SB in its label and the SB border (color and width in FVG Settings). It is drawn even when the FVG filter "+
+        "would hide it. A later FVG of the window takes the SB from it when the SB one failed (a close through it), or when "+
+        "the SB one is a small FVG without displacement and the new one, formed up to 5 candles later, is bigger and has "+
+        "displacement (middle candle above the Delivery Engine length / strength).")
 
 drawMode = input.string("all", "Draw", options = ["all", "1PFVGs", "IFVGs", "1PFVGs+IFVGs"], group = GRP_EN, inline = "dr",
     tooltip = "all: everything.\n1PFVGs: only 1PFVGs, no other FVG.\nIFVGs: only IFVG boxes and OTE bands.\n"+
@@ -594,6 +597,7 @@ type FVG
     bool ext = false // [REL] extended by a merged duplicate
     int dbar = na // [REL] bar index where it was filled
     bool sb = false // [SB] first FVG of a silver bullet window
+    bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
 
 // [PERF] bumped whenever an FVG gets a breaker / mitigation block tag, is widened by a merge or a tagged one is
 // drawn: ifvgInherit
@@ -1101,7 +1105,8 @@ findDup(FVG f) =>
                         break
     r
 
-method route(FltState s, FVG f) =>
+// force: shown whatever the filter (a silver bullet FVG). True when it is drawn as a new FVG
+method route(FltState s, FVG f, bool force = false) =>
     FVG d = findDup(f)
     bool shown = false
     if not na(d)
@@ -1109,7 +1114,7 @@ method route(FltState s, FVG f) =>
         // A 1PFVG is never changed by a duplicate: it keeps its zone
         f.dup := d
         d.mergeZone(f)
-    else if fltOff
+    else if fltOff or force
         shown := true
     else if s.post < flN
         shown := true
@@ -1124,7 +1129,7 @@ method route(FltState s, FVG f) =>
             relF.push(f)
             if relF.size() > 300
                 relF.shift()
-    true
+    shown
 
 // show a pending FVG: if a drawn one is almost the same zone, merge into it instead of drawing a second box
 reveal(FVG f) =>
@@ -1337,12 +1342,44 @@ timeat(int n) =>
     time[-n]
 FVG lastlongfvg = na
 // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM, on 1m and 2m charts only. sbKey: day and window of the candle that
-// completes the FVG ([1]); sbLast: the window that already has its first FVG
+// completes the FVG ([1]); sbLast: the window that already has its SB FVG, sbF (failed: sbFail)
 int sbH = hour(time[1], "America/New_York")
 int sbW = not (timeframe.isminutes and timeframe.in_seconds() <= 120) ? 0 : sbH == 3 ? 1 : sbH == 10 ? 2 : sbH == 14 ? 3 : 0
 int sbKey = ((year(time[1], "America/New_York") * 100 + month(time[1], "America/New_York")) * 100
      + dayofmonth(time[1], "America/New_York")) * 10 + sbW
 var int sbLast = na
+var FVG sbF = na
+var bool sbFail = false
+int sbNear = 5 // [SB] a displacement FVG up to this many candles after a small SB one takes the SB
+float sbRng = deDispType == "Open to Close" ? math.abs(dO - dC) : dH - dL
+bool sbD = sbRng > ta.stdev(sbRng, deStdLen) * deStdX
+if not na(sbF) and not sbFail
+    if sbF.isDone(dO, dC)
+        sbFail := true
+// [SB] f (shown) may take the SB of its window: the first one, or the SB one failed, or it is small without
+// displacement and f, right after it, is bigger with displacement
+sbTake(FVG f) =>
+    bool r = false
+    if sbOn and sbW > 0
+        if sbKey != nz(sbLast) or na(sbF)
+            r := true
+        else
+            r := sbFail or (not sbF.dsp and f.dsp and f.hi - f.lo > sbF.hi - sbF.lo and f.sbar - sbF.sbar <= sbNear)
+    r
+// [SB] no longer the silver bullet FVG: plain border and label
+method sbOff(FVG f) =>
+    f.sb := false
+    if not f.kept and not f.cand
+        if not na(f.rect)
+            f.rect.set_border_color(f.lnColor())
+            f.rect.set_border_width(f.bw())
+            f.rect.set_text(fvgLbl(f))
+        if not na(f.hiln)
+            f.hiln.set_color(f.lnColor())
+            f.hiln.set_width(f.bw())
+            f.loln.set_color(f.lnColor())
+            f.loln.set_width(f.bw())
+    true
 FVG lastshortfvg = na
 if true
     [hi, lo, fhi, flo] = longFVGHL(dO[1], dC[1], dL[1], dO[2],
@@ -1362,9 +1399,7 @@ if true
         f.aplus := deAplus and not na(deMssUpBar) and bar_index - deMssUpBar <= 3 // [DE]
         f.disp := deDispOK // [DE]
         lastlongfvg := f
-        if sbOn and sbW > 0 and sbKey != nz(sbLast)
-            f.sb := true
-            sbLast := sbKey
+        f.dsp := fk == 3 ? sbD[2] : (sbD[1] or sbD[2]) // [SB]
         if not hasifp and hasfp and fpKept and doifp and not fpLow
             fp = fpfvgs.last()
             if fp.islong != f.islong
@@ -1385,7 +1420,14 @@ if true
             fpAdd(f)
             clearlastfp(fpfvgs)
         else if not fponly and not f.isifp and (not deDisp or deDispOK)
-            fs.route(f)
+            bool sbNew = sbTake(f) // [SB]
+            if fs.route(f, sbNew) and sbNew
+                if sbKey == nz(sbLast) and not na(sbF)
+                    sbF.sbOff()
+                f.sb := true
+                sbF := f
+                sbLast := sbKey
+                sbFail := false
         else
             f.kill()
 if true
@@ -1406,9 +1448,7 @@ if true
         f.aplus := deAplus and not na(deMssDnBar) and bar_index - deMssDnBar <= 3 // [DE]
         f.disp := deDispOK // [DE]
         lastshortfvg := f
-        if sbOn and sbW > 0 and sbKey != nz(sbLast)
-            f.sb := true
-            sbLast := sbKey
+        f.dsp := fk == 3 ? sbD[2] : (sbD[1] or sbD[2]) // [SB]
         if not hasifp and hasfp and fpKept and doifp and not fpLow
             fp = fpfvgs.last()
             if fp.islong != f.islong
@@ -1429,7 +1469,14 @@ if true
             fpAdd(f)
             clearlastfp(fpfvgs)
         else if not fponly and not f.isifp and (not deDisp or deDispOK)
-            fs.route(f)
+            bool sbNew = sbTake(f) // [SB]
+            if fs.route(f, sbNew) and sbNew
+                if sbKey == nz(sbLast) and not na(sbF)
+                    sbF.sbOff()
+                f.sb := true
+                sbF := f
+                sbLast := sbKey
+                sbFail := false
         else 
             f.kill()
 

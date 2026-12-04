@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 9a99f68e7a04e765abec62622a6259a4). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 415f618ade124a4f1f52bae898c36eb1). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -138,6 +138,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             public int khold = -1; // [HOLD] kept IFVG: bar of the first close back through
             public Fvg dup;
             public bool cand, own, shown, aplus, disp, brk;
+            public bool dsp; // [SB] displacement middle candle (whatever the Delivery Engine options)
             public bool ceOwn; // [CE] the C.E. line exists only because of the IFVG (the FVG one is not drawn)
             public int brkD, mbD;
             public int lblD;                       // direction of the B / M / BM label
@@ -1290,24 +1291,53 @@ namespace NinjaTrader.NinjaScript.Indicators
             return f.sb && !f.isfp && !f.isifp ? Math.Max(w, SbWidth) : w;
         }
 
-        // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM. The first FVG (either bias) whose
-        // completing candle ([1]) opens in one of them gets the SB label and border; sbLast: day and window used
+        // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM. The first FVG (either bias) drawn
+        // whose completing candle ([1]) opens in one of them gets the SB label and border; sbLast: day and window
+        // used, sbF its SB FVG (sbFail: closed through). A later FVG of the window takes the SB when sbF failed, or
+        // when sbF is small without displacement and the new one, up to sbNear candles later, is bigger with it
         private TimeZoneInfo nyTz;
         private long sbLast = -1;
-        private void SbMark(Fvg f)
+        private Fvg sbF;
+        private bool sbFail;
+        private const int sbNear = 5;
+        // day and window of the candle that completes the FVG ([1]), 0 outside the windows
+        private long SbKey()
         {
             // a 1m / 2m concept, like the 1PFVGs
             if (!SilverBullet || !isMinutes || tfsecs > 120)
-                return;
+                return 0;
             if (nyTz == null)
                 nyTz = FindTz("America/New_York");
             DateTime t = ToZone(BarOpen(1), nyTz);
             int w = t.Hour == 3 ? 1 : t.Hour == 10 ? 2 : t.Hour == 14 ? 3 : 0;
-            long key = ((long)(t.Year * 100 + t.Month) * 100 + t.Day) * 10 + w;
-            if (w > 0 && key != sbLast)
+            return w == 0 ? 0 : ((long)(t.Year * 100 + t.Month) * 100 + t.Day) * 10 + w;
+        }
+        private bool SbTake(Fvg f, long key)
+        {
+            if (key == 0)
+                return false;
+            if (key != sbLast || sbF == null)
+                return true;
+            return sbFail || (!sbF.dsp && f.dsp && f.hi - f.lo > sbF.hi - sbF.lo && f.sbar - sbF.sbar <= sbNear);
+        }
+        // no longer the silver bullet FVG: plain border and label
+        private void SbOff(Fvg f)
+        {
+            f.sb = false;
+            if (f.kept || f.cand)
+                return;
+            if (f.rect != null)
             {
-                f.sb = true;
-                sbLast = key;
+                f.rect.Bd = LnColor(f);
+                f.rect.Bw = Bw(f);
+                f.rect.Txt = FvgLbl(f);
+            }
+            if (f.hiln != null)
+            {
+                f.hiln.Col = LnColor(f);
+                f.hiln.W = Bw(f);
+                f.loln.Col = LnColor(f);
+                f.loln.W = Bw(f);
             }
         }
 
@@ -1733,7 +1763,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             return r;
         }
 
-        private void Route(Fvg f)
+        // force: shown whatever the filter (a silver bullet FVG). True when it is drawn as a new FVG
+        private bool Route(Fvg f, bool force = false)
         {
             Fvg d = FindDup(f);
             bool shown = false;
@@ -1743,7 +1774,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 f.dup = d;
                 MergeZone(d, f);
             }
-            else if (fltOff)
+            else if (fltOff || force)
                 shown = true;
             else if (fsPost < flN)
             {
@@ -1762,6 +1793,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     if (relF.Count > 300) relF.RemoveAt(0);
                 }
             }
+            return shown;
         }
 
         // show a pending FVG: if a drawn one is almost the same zone, merge into it instead of drawing a second box
@@ -1876,7 +1908,19 @@ namespace NinjaTrader.NinjaScript.Indicators
                 ClearLastFp();
             }
             else if (!fponly && !f.isifp && (!DisplacementOnly || f.disp))
-                Route(f);
+            {
+                long key = SbKey(); // [SB]
+                bool sbNew = SbTake(f, key);
+                if (Route(f, sbNew) && sbNew)
+                {
+                    if (key == sbLast && sbF != null)
+                        SbOff(sbF);
+                    f.sb = true;
+                    sbF = f;
+                    sbLast = key;
+                    sbFail = false;
+                }
+            }
             else
                 Kill(f);
         }
@@ -3212,6 +3256,10 @@ namespace NinjaTrader.NinjaScript.Indicators
                 if (!double.IsNaN(ph)) { otePH = ph; otePHb = bi - SwingPivotRight; }
             }
 
+            // [SB] the silver bullet FVG failed: a close through it
+            if (sbF != null && !sbFail && IsDone(sbF, Op(0), Cp(0)))
+                sbFail = true;
+
             // ---- FVG detection (candles [1], [2], [3])
             Fvg lastlongfvg = null;
             Fvg lastshortfvg = null;
@@ -3253,7 +3301,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                         f.aplus = APlusSetups && deMssUpBar.HasValue && bi - deMssUpBar.Value <= 3;
                         f.disp = deDispOK;
                         lastlongfvg = f;
-                        SbMark(f);
+                        f.dsp = fk == 3 ? deDispOK : deDispOK || rangeL[bi - 1] > stdL[bi - 1] * DispStrength; // [SB]
                         Classify(f, fpNow);
                     }
                 }
@@ -3287,7 +3335,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                         f.aplus = APlusSetups && deMssDnBar.HasValue && bi - deMssDnBar.Value <= 3;
                         f.disp = deDispOK;
                         lastshortfvg = f;
-                        SbMark(f);
+                        f.dsp = fk == 3 ? deDispOK : deDispOK || rangeL[bi - 1] > stdL[bi - 1] * DispStrength; // [SB]
                         Classify(f, fpNow);
                     }
                 }
@@ -3721,7 +3769,7 @@ namespace NinjaTrader.NinjaScript.Indicators
         public bool ShowWickCE { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts, the first FVG (either bias) formed in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings).")]
+        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts, the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings), even when the FVG filter would hide it. A later FVG of the window takes the SB when the SB one failed (a close through it), or when the SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement.")]
         public bool SilverBullet { get; set; }
 
         [NinjaScriptProperty]
