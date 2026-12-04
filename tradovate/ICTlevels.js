@@ -11,7 +11,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 111501e419d17405b992e0043326a59c). Parameter names are the Pine variable names and the
+ *   (md5 94b7deeee43b933e40e8efb9fd96d896). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -119,6 +119,11 @@ const PARAMS = {
     oplnsty: ps.enum(STYLES, "dashed"),
     opwid: ps.number(1, 1, 1),
     opcolor: ps.color(C_BLACK),
+    // [YDAY] yesterday: taken high / low go on to the right margin (PDH / PDL), open and close (PDO / PDC)
+    doyday: ps.bool(true),
+    ylnsty: ps.enum(STYLES, "solid"),
+    ywid: ps.number(2, 1, 1),
+    ycol: ps.color(C_BLACK),
     // TGIF
     tgp1: ps.number(0.2, 0.05, 0.01),
     tgp2: ps.number(0.3, 0.05, 0.01),
@@ -639,7 +644,8 @@ class ICTlevels {
             datrS: atrNew(),
             datr: null,
             mcur: null,       // { key, h, l, c, i0, full }
-            mbars: []         // completed months { key, h, l, c, i0, full }
+            mbars: [],        // completed months { key, h, l, c, i0, full }
+            ydb: null         // [YDAY] the last completed day bar { o, c, i0, i1 } (i1: first bar of the next one)
         };
     }
 
@@ -747,6 +753,7 @@ class ICTlevels {
                 newDBar = true;
                 const db = S.dcur;
                 S.dbars.push({ h: db.h, l: db.l, i0: db.i0 });
+                S.ydb = { o: db.o, c: db.c, i0: db.i0, i1: i };
                 // [MON] the completed day takes a previous month high (low) when it closed above (below) it and one
                 // of its 15m candles (chart candles above 15m) opened above (below) it, after that month
                 const dmk = Math.floor(db.key / 100);
@@ -851,6 +858,14 @@ class ICTlevels {
                     if (!dz.isweek) {
                         dz.pwhi = isna(ld.pwhi) ? ld.hi : Math.max(ld.pwhi, ld.hi);
                         dz.pwlo = isna(ld.pwlo) ? ld.lo : Math.min(ld.pwlo, ld.lo);
+                    }
+                    // [YDAY] the day that ended is yesterday, but the Sunday evening is part of Monday's trading
+                    // day: on Monday yesterday is still Friday
+                    if (P.doyday && tzParts(ld.t0, C.tz).dow !== SUN) {
+                        for (const z of S.days) {
+                            z.yday = false;
+                        }
+                        ld.yday = true;
                     }
                     this.endZone(ld);
                     if (S.days.length > 1) {
@@ -1190,7 +1205,7 @@ class ICTlevels {
         return {
             name, kind, zi, tstart: c.i, t0: c.t, op: c.open, hi: c.high, lo: c.low, hit: c.i, lot: c.i,
             tend: null, hidonet: null, lodonet: null, extendt: null, tclose: null, tcloseIdx: null,
-            pwhi: null, pwlo: null, hmode: 0, lmode: 0, isday: false, isweek: false, dead: false,
+            pwhi: null, pwlo: null, hmode: 0, lmode: 0, isday: false, yday: false, isweek: false, dead: false,
             drawmaxmin: true, drawrect: false, drawvlines: false, drawlbl: false, xhi: null, xlo: null,
             // [LVL] body levels (highest / lowest candle body around the extreme) and their first bar; taken after
             // they were decided; candle (bucket) number of the high / low; swing: 1 yes, -1 no, 0 not known yet;
@@ -1486,6 +1501,19 @@ class ICTlevels {
                 if (bo && bo.l) {
                     this.zBody(G, z, false, i + 2);
                 }
+                // [YDAY] yesterday's taken high / low go on from the bar that took them to the right margin, like a
+                // taken month max / min (one rank fainter)
+                if (z.yday) {
+                    const yc = attL(P, P.ycol, 2), yw = attW(P, P.ywid, 2);
+                    if (z.hidonet !== null) {
+                        G.line(z.hidonet, re, z.hi, yc, P.ylnsty, yw);
+                        G.text(re, z.hi, "PDH", yc, fs(lsz0));
+                    }
+                    if (z.lodonet !== null) {
+                        G.line(z.lodonet, re, z.lo, yc, P.ylnsty, yw);
+                        G.text(re, z.lo, "PDL", yc, fs(lsz0));
+                    }
+                }
                 if (z.drawlbl) {
                     // REH / REL first: "REH Asia", "reh day"; between levels, one combined label ("REH Asia body + day")
                     const hb = zName(z, true), lb0 = zName(z, false);
@@ -1632,6 +1660,16 @@ class ICTlevels {
                 drawEq(S.hpvD, true, " D", attL(P, P.eqhcol, 1));
                 drawEq(S.lpvD, false, " D", attL(P, P.eqlcol, 1));
             }
+        }
+
+        // ---- [YDAY] yesterday's open and close: the previous day bar (trading day), from that bar (open) and from
+        // the next one (close) to the right margin
+        if (P.doyday && S.ydb) {
+            const yc = attL(P, P.ycol, 1), yw = attW(P, P.ywid, 1), re = i + 2;
+            G.line(S.ydb.i0, re, S.ydb.o, yc, P.ylnsty, yw);
+            G.text(re, S.ydb.o, "PDO", yc, fs(P.dlblsize));
+            G.line(S.ydb.i1, re, S.ydb.c, yc, P.ylnsty, yw);
+            G.text(re, S.ydb.c, "PDC", yc, fs(P.dlblsize));
         }
 
         // ---- months: the three months before the current one, complete months only

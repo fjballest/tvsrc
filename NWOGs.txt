@@ -122,6 +122,11 @@ string oplnsty = getstyle("dashed")
 int opwid = 1
 color opcolor = color.black
 
+bool doyday = false
+string ylnsty = getstyle("solid")
+int ywid = 2
+color ycol = color.black
+
 const string G_TG = "TGIF"
 float tgp1 = float(0.2)
 float tgp2 = float(0.3)
@@ -310,8 +315,9 @@ int lbPre = preOn and doseslbl ? 2 * nsesEff : 0
 int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
-int lnReserve = lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + 10
-int lbReserve = lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + 10
+int lnYday = doyday ? 4 : 0
+int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + 10
+int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + 10
 int lnPerDay = (dolines ? 1 : 0) + (dodmaxmin ? 2 : 0) + (doeq ? 1 : 0) + (doopen ? 1 : 0)
 int lbPerDay = (doeq ? 1 : 0) + (doopen ? 1 : 0) + (dodaylbl and dodmaxmin ? 2 : 0)
 int daysByLn = lnPerDay > 0 ? math.floor((500 - lnReserve) / lnPerDay) : ndays
@@ -416,6 +422,11 @@ type Zone
     array<string> sdnames = na  // their names: "+1", "-1"...
     float xhi = na    // premarket range: highest high / lowest low from its end to the market close (auto)
     float xlo = na
+    bool yday = false   // [YDAY] yesterday: the taken high / low go on to the right margin (PDH / PDL)
+    line yhln = na
+    line ylln = na
+    label yhlbl = na
+    label yllbl = na
 
 type Gap
     string name
@@ -830,6 +841,42 @@ method pmdraw(Zone z, bool auto = false) =>
             z.qlabels.push(bl)
     true
 
+// [YDAY] yesterday's taken high / low: from the bar that took it to the right margin (re), like a taken month
+// max / min (normal color one rank fainter); removed when the zone is no longer yesterday
+yLL(line ln, label lb, int x1, int x2, float p, string txt, int rk) =>
+    line l = ln
+    label b = lb
+    color c = attL(ycol, rk)
+    if na(l)
+        l := line.new(x1, p, x2, p, xloc = xloc.bar_time, color = c, width = attW(ywid, rk), style = ylnsty)
+        b := label.new(x2, p, txt, xloc = xloc.bar_time, style = label.style_label_left, color = transparent,
+             textcolor = c, size = dlblsz)
+    else
+        l.set_xy1(x1, p)
+        l.set_xy2(x2, p)
+        b.set_xy(x2, p)
+    [l, b]
+method yclear(Zone z) =>
+    rmLine(z.yhln)
+    rmLine(z.ylln)
+    rmLabel(z.yhlbl)
+    rmLabel(z.yllbl)
+    z.yhln := na
+    z.ylln := na
+    z.yhlbl := na
+    z.yllbl := na
+    true
+method ycont(Zone z, int re) =>
+    if z.yday and z.drawmaxmin and not na(z.hidonet)
+        [l, b] = yLL(z.yhln, z.yhlbl, z.hidonet, re, z.hi, "PDH", 2)
+        z.yhln := l
+        z.yhlbl := b
+    if z.yday and z.drawmaxmin and not na(z.lodonet)
+        [l, b] = yLL(z.ylln, z.yllbl, z.lodonet, re, z.lo, "PDL", 2)
+        z.ylln := l
+        z.yllbl := b
+    true
+
 method kill(Zone z) =>
     z.dead := true
     z.pmclear()
@@ -848,6 +895,7 @@ method kill(Zone z) =>
     rmLine(z.blln)
     rmLabel(z.bhlbl)
     rmLabel(z.bllbl)
+    z.yclear()
 
 // [LVL] name of a day / session level for its label: Asia, London, ..., day or week
 method zName(Zone z, bool hi) =>
@@ -905,6 +953,7 @@ method refresh(Zone z) =>
                  z.maxsty.col, lsz)
             z.minlbl := tinyLbl(z.minlbl, na(z.lodonet) and (z.lmode != 2 or z.lx or z.lc), re, z.lo, ln,
                  z.minsty.col, lsz)
+        z.ycont(re)
     if z.isday and doeq
         float eq = math.avg(z.hi, z.lo)
         int ex = na(z.extendt) ? re : z.extendt
@@ -940,7 +989,7 @@ method refresh(Zone z) =>
 
 // needs right-edge updates on the last bar
 method live(Zone z) =>
-    na(z.tend) or (z.drawmaxmin and (na(z.hidonet) or na(z.lodonet))) or (z.isday and na(z.extendt))
+    na(z.tend) or (z.drawmaxmin and (na(z.hidonet) or na(z.lodonet))) or (z.isday and na(z.extendt)) or z.yday
 
 // only state, no drawing: cheap per bar
 method upd(Zone z) =>
@@ -1054,6 +1103,15 @@ if inWin and tfok
             if not d.isweek
                 d.pwhi := na(ld.pwhi) ? ld.hi : math.max(ld.pwhi, ld.hi)
                 d.pwlo := na(ld.pwlo) ? ld.lo : math.min(ld.pwlo, ld.lo)
+            // [YDAY] the day that ended is yesterday, but the Sunday evening is part of Monday's trading day:
+            // on Monday yesterday is still Friday
+            bool ysun = dayofweek(ld.tstart, tz) == dayofweek.sunday
+            if doyday and not ysun
+                for z in days
+                    if z.yday
+                        z.yday := false
+                        z.yclear()
+                ld.yday := true
             endZone(ld)
             if days.size() > 1
                 Zone pd = days.get(days.size() - 2)
@@ -1966,6 +2024,21 @@ ml2 := clL(mo2, ml2, mc2)
 mh3 := clH(mo3, mh3, mc3)
 ml3 := clL(mo3, ml3, mc3)
 
+// ============================================================ [YDAY] yesterday's open and close
+// open and close of the previous daily candle (the trading day, so the close is the settlement, not the midnight
+// open of today), from that candle (the open) and from the next one (the close) to the right margin, like the
+// month close lines
+[ydo, ydc, ydt, ydtc] = request.security(syminfo.tickerid, "D", [open[1], close[1], time[1], time],
+     lookahead = barmerge.lookahead_on)
+var MonLn ydoln = MonLn.new()
+var MonLn ydcln = MonLn.new()
+drawY(MonLn m, int t, float p, string txt) =>
+    if not na(p) and not na(t)
+        [l, b] = yLL(m.ln, m.lbl, t, tright(2), p, txt, 1)
+        m.ln := l
+        m.lbl := b
+    true
+
 // ============================================================ RTHOG / premarket stddev labels
 // stddev lines of the RTHOG and the premarket range at almost the same price share one
 // label: "RTHOG+0.5 PMKT+1". The other label is emptied.
@@ -2314,6 +2387,9 @@ if finalBar and tfok
         if doeqd
             drawEq(hpvD, true, " D", attL(eqhcol, 1))
             drawEq(lpvD, false, " D", attL(eqlcol, 1))
+    if doyday
+        drawY(ydoln, ydt, ydo, "PDO")
+        drawY(ydcln, ydtc, ydc, "PDC")
     if domonth
         drawMonth(0, mh1, ml1, mc1, mt1, mtc1)
         drawMonth(1, mh2, ml2, mc2, mt2, mtc2)

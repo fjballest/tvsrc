@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 111501e419d17405b992e0043326a59c),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 94b7deeee43b933e40e8efb9fd96d896),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -135,6 +135,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			public double pwhi = double.NaN, pwlo = double.NaN;
 			public int hmode, lmode;
 			public bool isday, isweek, dead, drawrect, drawvlines, drawlbl;
+			public bool yday;      // [YDAY] yesterday: the taken high / low go on to the right margin (PDH / PDL)
 			public bool drawmaxmin = true;
 			public bool drawnOnce, dirty;
 			public ZI zi;
@@ -317,6 +318,9 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private double datr = double.NaN, dph = double.NaN, dpl = double.NaN;
 		private DateTime dpt;
 		private int dailySeq, dailySeqSeen;
+		// [YDAY] open and start of the current trading day (session), and yesterday's open, close and times
+		private double sesO = double.NaN, ydO = double.NaN, ydC = double.NaN;
+		private DateTime? sesT0, ydT0, ydT1;
 
 		// TGIF
 		private double twO = double.NaN, twH = double.NaN, twL = double.NaN;
@@ -383,6 +387,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 				OpenStyle = DashStyleHelper.Dash;
 				OpenWidth = 1;
 				OpenColor = PineBlack;
+				DoYday = true;
+				YStyle = DashStyleHelper.Solid;
+				YWidth = 2;
+				YColor = PineBlack;
 				DoTgif = true;
 				TgP1 = 0.2;
 				TgP2 = 0.3;
@@ -613,6 +621,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			winSet = false;
 			dailySeq = 0;
 			dailySeqSeen = 0;
+			sesO = ydO = ydC = double.NaN;
+			sesT0 = ydT0 = ydT1 = null;
 			datr = double.NaN;
 			dph = double.NaN;
 			dpl = double.NaN;
@@ -644,6 +654,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			DayMinColor = Fz(DayMinColor);
 			EqColor = Fz(EqColor);
 			OpenColor = Fz(OpenColor);
+			YColor = Fz(YColor);
 			TgUpColor = Fz(TgUpColor);
 			TgDownColor = Fz(TgDownColor);
 			SesMaxColor = Fz(SesMaxColor);
@@ -691,6 +702,19 @@ namespace NinjaTrader.NinjaScript.Indicators
 				double ch = Hc(0), cl = Lc(0);
 				double tr = CurrentBar < 1 ? ch - cl : Math.Max(ch, Close[1]) - Math.Min(cl, Close[1]);
 				cAtr[0] = CurrentBar < 1 || double.IsNaN(cAtr[1]) ? tr : (cAtr[1] * 13 + tr) / 14;
+			}
+			// [YDAY] yesterday's open and close: the previous session (trading day, the daily candle)
+			if (CurrentBar > 0 && Bars.IsFirstBarOfSession)
+			{
+				if (sesT0.HasValue)
+				{
+					ydO = sesO;
+					ydC = Close[1];
+					ydT0 = sesT0;
+					ydT1 = Time[0];
+				}
+				sesO = Open[0];
+				sesT0 = Time[0];
 			}
 			if (!tfok)
 				return;
@@ -748,6 +772,18 @@ namespace NinjaTrader.NinjaScript.Indicators
 						{
 							d.pwhi = double.IsNaN(ld.pwhi) ? ld.hi : Math.Max(ld.pwhi, ld.hi);
 							d.pwlo = double.IsNaN(ld.pwlo) ? ld.lo : Math.Min(ld.pwlo, ld.lo);
+						}
+						// [YDAY] the day that ended is yesterday, but the Sunday evening is part of Monday's trading
+						// day: on Monday yesterday is still Friday
+						if (DoYday && ToTz(ld.tstart.AddSeconds(-tfsecs)).DayOfWeek != DayOfWeek.Sunday)
+						{
+							foreach (IZone z in days)
+								if (z.yday)
+								{
+									z.yday = false;
+									z.dirty = true;
+								}
+							ld.yday = true;
 						}
 						EndZone(ld);
 						if (days.Count > 1)
@@ -1267,6 +1303,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 					DrawEq(lpvD, false, " D", AttL(EqlColor, 1));
 				}
 			}
+			if (DoYday)
+				DrawYday();
 			if (DoMonth)
 				DrawMonths();
 			DrawTable();
@@ -1324,6 +1362,24 @@ namespace NinjaTrader.NinjaScript.Indicators
 				GetM(k * 3 + 1, ms, CL(2, k), MonMinColor, "min" + suf, first, mTkL.Contains(key));
 				GetM(k * 3 + 2, tc, Closes[2][k], MonCloseColor, "close" + suf, first, false);
 			}
+		}
+
+		// [YDAY] yesterday's open and close, from that session (open) and from the next one (close) to the right
+		// margin, like the month close lines
+		private void DrawYday()
+		{
+			if (!ydT0.HasValue || double.IsNaN(ydO))
+				return;
+			DateTime re = TRight(2);
+			DateTime first = BarsArray[0].GetTime(0);
+			Brush c = AttL(YColor, 1);
+			int w = AttW(YWidth, 1);
+			SimpleFont f = FontOf(DayLabelSize);
+			DateTime t0 = ydT0.Value < first ? first : ydT0.Value;
+			DLine(TagPfx + "ydo", t0, ydO, re, ydO, c, YStyle, w);
+			DText(TagPfx + "ydoL", "PDO", re, ydO, c, f, 0);
+			DLine(TagPfx + "ydc", ydT1.Value, ydC, re, ydC, c, YStyle, w);
+			DText(TagPfx + "ydcL", "PDC", re, ydC, c, f, 0);
 		}
 
 		// month line and label, normal rank; a taken high / low is drawn in the close color and minor
@@ -1401,7 +1457,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			z.dead = true;
 			PmClear(z);
 			string tg = ZTag(z);
-			foreach (string s in new[] { "v", "v2", "hi", "lo", "hiL", "loL", "eq", "eqL", "op", "opL", "r", "bh", "bhL", "bl", "blL" })
+			foreach (string s in new[] { "v", "v2", "hi", "lo", "hiL", "loL", "eq", "eqL", "op", "opL", "r", "bh", "bhL", "bl", "blL",
+				"yh", "yhL", "yl", "ylL" })
 				Rm(tg + s);
 		}
 
@@ -1438,6 +1495,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 				}
 				DLine(tg + "hi", z.hit, z.hi, hx, z.hi, hc, hs, hw);
 				DLine(tg + "lo", z.lot, z.lo, lx, z.lo, lc, ls, lw);
+				// [YDAY] yesterday's taken high / low go on from the bar that took them to the right margin, like a
+				// taken month max / min (one rank fainter); removed when the day is no longer yesterday
+				YCont(tg + "yh", z.yday && z.hidonet.HasValue, z.hidonet, re, z.hi, "PDH", sz0);
+				YCont(tg + "yl", z.yday && z.lodonet.HasValue, z.lodonet, re, z.lo, "PDL", sz0);
 				ZBody(z, true, z.islvl && z.bhOn, re);
 				ZBody(z, false, z.islvl && z.blOn, re);
 				if (z.drawlbl)
@@ -1484,6 +1545,19 @@ namespace NinjaTrader.NinjaScript.Indicators
 				else
 					DRect(tg + "r", z.tstart, z.hi, xe, z.lo, z.lnsty.col, 100 - rtrF);
 			}
+		}
+
+		private void YCont(string tag, bool show, DateTime? x1, DateTime re, double y, string txt, ICTlevelsTextSize sz)
+		{
+			if (!show)
+			{
+				Rm(tag);
+				Rm(tag + "L");
+				return;
+			}
+			Brush c = AttL(YColor, 2);
+			DLine(tag, x1.Value, y, re, y, c, YStyle, AttW(YWidth, 2));
+			DText(tag + "L", txt, re, y, c, FontOf(sz), 0);
 		}
 
 		// [LVL] name of a day / session level for its label: Asia, London, ..., day or week
@@ -1694,7 +1768,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private bool Live(IZone z)
 		{
 			return !z.tend.HasValue || (z.drawmaxmin && (!z.hidonet.HasValue || !z.lodonet.HasValue))
-				|| (z.isday && !z.extendt.HasValue);
+				|| (z.isday && !z.extendt.HasValue) || z.yday;
 		}
 
 		// only state, no drawing: cheap per bar
@@ -3223,6 +3297,31 @@ namespace NinjaTrader.NinjaScript.Indicators
 		{
 			get { return Serialize.BrushToString(OpenColor); }
 			set { OpenColor = Serialize.StringToBrush(value); }
+		}
+
+		[NinjaScriptProperty]
+		[Display(Name = "Yesterday", GroupName = "Day Settings", Order = 330, Description = "Like the month levels: once yesterday's high (low) is taken, its line stops at the bar that took it and goes on from there to the right margin in this color, one rank fainter, labelled PDH (PDL). Yesterday's open and close (the open and close of the previous session, the daily candle) are drawn from that session to the right margin in this color, labelled PDO and PDC. They move to the new yesterday when a day starts.")]
+		public bool DoYday { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "Yesterday style", GroupName = "Day Settings", Order = 331)]
+		public DashStyleHelper YStyle { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(1, 3)]
+		[Display(Name = "Yesterday width", GroupName = "Day Settings", Order = 332)]
+		public int YWidth { get; set; }
+
+		[NinjaScriptProperty]
+		[XmlIgnore]
+		[Display(Name = "Yesterday color", GroupName = "Day Settings", Order = 333)]
+		public Brush YColor { get; set; }
+
+		[Browsable(false)]
+		public string YColorSerializable
+		{
+			get { return Serialize.BrushToString(YColor); }
+			set { YColor = Serialize.StringToBrush(value); }
 		}
 
 		[NinjaScriptProperty]

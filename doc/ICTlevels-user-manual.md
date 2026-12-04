@@ -97,6 +97,7 @@ None of these windows can be changed in the settings, except the premarket range
 - **Day labels** on untaken highs and lows: "day high" / "day low", or "week high" / "week low" when the level is at or beyond the extremes of the earlier days of the same week. The label disappears when the level is taken.
 - **Equilibrium** ("eq", dashed blue): the midpoint of the day's high and low. The current day's eq moves with the day. A completed day's eq extends through the following day and stops at its end.
 - **Midnight open** ("M.O.", dashed black): the open of the first bar of the day, drawn across the day.
+- **Yesterday** (black, solid, width 2, setting "Yesterday"): yesterday's levels work like the month levels. Once yesterday's high (low) is taken, its green (red) line still stops at the bar that took it, and from that bar a black line one rank fainter goes on to the right margin, labelled **PDH** (**PDL**). Yesterday's open and close are drawn as black lines labelled **PDO** and **PDC**: the open from the start of yesterday's daily candle and the close from the start of today's, both to the right margin. They are the open and close of the daily candle (the trading day, 18:00 to 17:00 New York on NQ), so PDC is the settlement and not the same price as today's midnight open. All four move to the new yesterday when a day starts. On Monday yesterday is Friday: the Sunday evening is part of Monday's trading day.
 - **Swing highs and lows are emphasized**: an untaken day or session high (low) that is a swing high (low) is drawn 1 px wider with its label one size larger. It is a swing when the candle before and the candle after it have lower highs (higher lows), using 15m candles (or chart candles above 15m); this is decided when the candle after it completes. A day high or low that is not a swing (made at the edge of the day, or level with a neighbor candle) ranks as minor for attenuation.
 - **Flat tops and bottoms** ("REL Asia", "REH day", "REL week", ...): when the 15m candle (chart candle above 15m) that makes a day or session high (low) and the one before or after it have about the same high (low), within 2 ticks or a tenth of the average 15m range, with almost no upper (lower) wick (within that tolerance or a fifth of the candle range), the label starts with REH (REL) instead of ending in hi (lo) and is emphasized like a swing: equal highs and lows like these are likely to be taken later. The same test on chart candles (on charts below 15m: 2 ticks or a tenth of the chart ATR) labels it reh (rel), lowercase ("rel Asia"), when the 15m candles do not already make it a REH (REL); it is emphasized too, as it marks an important point of the lower timeframe. REH / REL levels (either kind) stand out one more step than a plain swing: 2 px wider and two label sizes up.
 - **REH / REL between levels**: untaken day and session highs (lows), and their body levels, that are within the same tolerance of another one (2 ticks or a tenth of the average 15m range) are REHs (RELs) too, with the same emphasis. Their labels are combined into one at the outermost of them, naming every level of the group, e.g. "REH London + Asia body"; the other labels are hidden. Once a level is taken it is a plain taken level again. A level that is the high (low) of several zones at once, made by the same candle (the Asia low that is also the week low), is one level, not a REL: it gets one label naming them all, "Asia / week low" ("Asia / week body lo" for body levels), and the importance of the most important of them. Such a level can still be part of a REH / REL with other levels: "REL Asia / week + London".
@@ -291,6 +292,8 @@ ICT macros are short windows in which the algorithm is expected to seek liquidit
 | day REHs, day RELs | Outermost of a cluster of untaken relative equal day highs (lows) |
 | eq | Day equilibrium (midpoint of high and low) |
 | M.O. | Midnight open |
+| PDH, PDL | Yesterday's high or low, after it was taken |
+| PDO, PDC | Yesterday's open and close (daily candle) |
 | max Sep, min Sep, close Sep | High, low and close of a past month |
 | TGIF20, TGIF30 | TGIF retracement levels |
 | Asia hi, London lo, NY AM hi, NY PM lo... | Untaken session high or low |
@@ -339,8 +342,8 @@ The first group: one switch per feature, so you can turn features on and off wit
 Attenuation dims the drawings without changing their settings. Drawings have three ranks:
 
 - Important: the last midnight open (M.O.), untaken day and session highs and lows that are swings or flat (REH / REL), the current and previous RTHOG, TGIF levels, NWOGs and the last NDOG.
-- Normal: month lines, session highs and lows that are not swings (or not decided yet), taken highs and lows, body levels, week vertical lines, the quadrants and octants of the current RTHOG, the PMKT high and low, EQH / EQL and the macro background.
-- Minor: day highs and lows that are not swings, day vertical lines, eq, older M.O.s, older NDOGs, old RTHOGs (the short marks), the RTHOG deviations, and the PMKT quadrants and deviations.
+- Normal: month lines, yesterday's open and close (PDO / PDC), session highs and lows that are not swings (or not decided yet), taken highs and lows, body levels, week vertical lines, the quadrants and octants of the current RTHOG, the PMKT high and low, EQH / EQL and the macro background.
+- Minor: day highs and lows that are not swings, yesterday's taken high and low (PDH / PDL), day vertical lines, eq, older M.O.s, older NDOGs, old RTHOGs (the short marks), the RTHOG deviations, and the PMKT quadrants and deviations.
 
 | Level | Important | Normal | Minor | Session rectangles |
 | --- | --- | --- | --- | --- |
@@ -399,6 +402,10 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | (no label, style) | dashed | Style of the midnight open line. |
 | (no label, width) | 1 | Width of the midnight open line. |
 | (no label, color) | black | Color of the midnight open line and label. |
+| Yesterday | on | Once yesterday's high (low) is taken, a PDH (PDL) line goes on from the bar that took it to the right margin, one rank fainter, as taken month levels do; also yesterday's open and close (PDO, PDC) to the right margin. |
+| (no label, style) | solid | Style of the yesterday lines. |
+| (no label, width) | 2 | Width of the yesterday lines. |
+| (no label, color) | black | Color of the yesterday lines and labels. |
 
 ### 5.5 TGIF
 
