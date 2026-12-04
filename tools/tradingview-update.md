@@ -30,20 +30,58 @@ goes in as a synthetic paste:
 | NDOGs                | NDOGs.txt              |
 | RTHOGs               | RTHOGs.txt             |
 
-Saving does not update the copies already on the charts. In the ICT6win layout
-do it once, on the 15m pane, which has the full ICTmany set:
+## Templates and layouts
 
-1. For each changed script, open its source from that pane's legend ("Source
-   code" on the indicator), paste the new source, save, and press "Update on
-   chart". It keeps the inputs.
-2. With all of them updated, select the 15m pane and save its indicators as the
-   "ICTmany" template (templates menu, "Save indicator template...", replace).
-3. Select each of the other five panes and load the ICTmany template (its
-   shortcut button in the top toolbar, or the templates menu), so they all get
-   the new versions. Then save the layout.
+Francisco uses two indicator templates and three layouts:
 
-Do not click the template shortcuts in the top toolbar by mistake: they apply a
-template to whichever pane is selected.
+| Layout    | Panes                  | Template on each pane                |
+|-----------|------------------------|--------------------------------------|
+| ICT6win   | 4h, 1h, 15m, 1m, 5m, 3m | 4h, 1h, 15m: ICTmany without ICTScalp; 1m, 3m, 5m: ICTmanyscalp |
+| ICTreview | 15m, 1m, 3m            | ICTweek on 15m, ICTmany on 1m and 3m |
+| ICTHTF    | 15m, 1W, 1D            | ICTmany                              |
+
+ICTmany and ICTweek hold the same ten scripts (ICTScalp, RTHOGs, NDOGs,
+NWOGs, ICTday, Wicks, ICTblocks, OTEFibWick, FVGs+IFVG+OTE4, ICTcotas) with
+different inputs and visibility. They are made from the ICTlevels-derived
+scripts (ICTday, ICTblocks, the gap scripts), not from ICTlevels itself;
+ICTlevels and FVGs+IFVG+OTE5 (PL) are saved and published but are on none of
+these layouts.
+
+A copy on a chart is pinned to the script version it was added with, and a
+template stores those pinned versions. So:
+
+- Saving a script updates the copies on the layout that is open when you
+  save it (ICT6win, usually), keeping their inputs. Copies on other layouts
+  and in the templates stay on the old version.
+- Loading a template brings back the versions stored in it, not the latest.
+- "Update on chart" / "Add to chart" in the editor never replaces a pinned
+  copy: it adds a new one with the default inputs.
+
+To move a template to the new versions without losing its inputs:
+
+1. Load the template on a pane (ICTHTF 15m for ICTmany, ICTreview 15m for
+   ICTweek).
+2. For each script whose version is behind (the browser console:
+   `TradingViewApi.chart(i).getStudyById(id).getInputValues()` has
+   `pineVersion`; the latest versions come from
+   `https://pine-facade.tradingview.com/pine-facade/list/?filter=saved`):
+   open it in the editor and press "Add to chart"; copy onto the new copy
+   the inputs of the old one that differ, matching them by name and type in
+   order (a new input shifts the `in_N` ids), with `setInputValues` and only
+   the inputs that differ (passing the whole list, hidden ones included,
+   breaks the script: "Can't parse pine"); hide it if the old one was
+   hidden; remove the old copy (`removeEntity`) and restore the legend order
+   (`bringToFront` on each study, bottom to top).
+3. Save the pane's indicators as the template (templates menu, "Save
+   indicator template...", same name, replace; Remember symbol / interval
+   unticked).
+4. Load the template on every other pane that uses it (the table above),
+   select a pane first with `TradingViewApi.setActiveChart(i)` or by
+   clicking its price scale, never the bottom date-range buttons (they
+   change the view). Save each layout.
+
+Do not click the template shortcuts in the top toolbar by mistake: they apply
+a template to whichever pane is selected.
 
 Publishing an update is public: the release notes are shown to the user and
 published only with the user's OK, as an update of the existing publication
@@ -56,9 +94,9 @@ copy ("Undo insert" in the top toolbar, or from the pane legend).
 
 ## ICTScalp
 
-ICTScalp is not in the ICTmany template. In the ICT6win layout it is on the
-m1, m3 and m5 panes, which use the "ICTmanyscalp" indicator template (ICTmany
-plus ICTScalp). To update it:
+ICTScalp is in ICTmany and ICTweek (hidden there). In the ICT6win layout it
+is on the m1, m3 and m5 panes, which use the "ICTmanyscalp" indicator
+template. To update it:
 
 1. Save the new source of ICTScalp in the Pine Editor (as above) and check
    the editor console: a save with errors still says "saved" but the copies

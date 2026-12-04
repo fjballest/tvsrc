@@ -17,9 +17,10 @@ The Mac checkout (/Users/nemo/u/trade/tvsrc) is the working copy.
 3. git commit and git push from the Mac.
 4. Only then, and only if Francisco decides so, update the
    TradingView scripts from the pushed commit: see
-   tools/tradingview-update.md (save, update the 15m pane, save
-   the ICTmany template, load it on the other panes; publishing
-   needs his OK on the release notes).
+   tools/tradingview-update.md (save the scripts, bring the
+   ICTmany and ICTweek templates to the new versions, load them
+   on the ICT6win, ICTreview and ICTHTF panes; publishing needs
+   his OK on the release notes).
 
 Do not change files on the Mac by copying them in from another
 clone without committing: it leaves the Mac checkout out of step
