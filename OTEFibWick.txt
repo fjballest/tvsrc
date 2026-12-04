@@ -254,6 +254,8 @@ if usetime and not autofib
     lookival := ta.barssince(time <= ltime)
     if na(lookival) or lookival < 1
         lookival := fiblen
+// the high/low series keep 5000 bars of history (max_bars_back above)
+lookival := math.min(lookival, 4900)
 
 wdx() =>
     r = wickdx
@@ -529,11 +531,11 @@ if compute and dofib and not dodyn and fibswing
     chg = false
     if not  na(xswlo)
         swlo := xswlo
-        swlot := bar_index[oteswingright]
+        swlot := bar_index - oteswingright
         chg := true
     else if not na(xswhi)
         swhi := xswhi
-        swhit := bar_index[oteswingright]
+        swhit := bar_index - oteswingright
         chg := true
     else if not na(swhi) and fH > swhi
         swhi := fH
@@ -555,7 +557,7 @@ else if compute and dofib and not dodyn and barstate.isnew and bar_index > looki
     hh = fH[hi]
     li = math.abs(ta.lowestbars(fL, lookival))
     ll = fL[li]
-    updatefibs(hh, ll, bar_index[hi], bar_index[li])
+    updatefibs(hh, ll, bar_index - hi, bar_index - li)
 
 // [MARGIN] the fib segments and labels stay at the right margin: moved there on the last bar (and every live tick),
 // not only when the fib changes. With swings the fib is updated only on a new swing or a new extreme, so in real
