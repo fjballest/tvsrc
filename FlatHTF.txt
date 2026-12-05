@@ -63,8 +63,11 @@ segTopC = input.color(color.red, "top", group = GS, inline = "s2")
 segBotC = input.color(color.green, "bottom", group = GS, inline = "s2")
 segW = input.int(1, "width", minval = 1, maxval = 5, group = GS, inline = "s2")
 segSt = input.string("solid", "", options = ["solid", "dashed", "dotted"], group = GS, inline = "s2")
-segExt = input.int(0, "Extend (chart bars)", minval = 0, group = GS, inline = "s3")
-segRight = input.bool(false, "Extend right", group = GS, inline = "s3")
+segExt = input.int(0, "Extend (chart bars)", minval = 0, group = GS, inline = "s3",
+     tooltip = "Past the close of the candle, up to this many chart bars, ending earlier at the bar " +
+     "that takes the level (a higher high than a flat top, a lower low than a flat bottom)")
+segRight = input.bool(false, "Until taken", group = GS, inline = "s3",
+     tooltip = "Extend with no maximum, until the level is taken")
 
 // m15, h1, h4, D... from a time frame string
 tfName(string tf) =>
@@ -111,6 +114,44 @@ mark(array<label> ls, array<int> ss, bool top, string nm, int sec, float p, int 
         label.set_y(keep, p)
         label.set_text(keep, nm)
 
+// segments being extended: the line, chart bars of extension left (-1, no max) and
+// whether it is a flat top
+var array<line> segL = array.new<line>()
+var array<int> segN = array.new<int>()
+var array<bool> segT = array.new<bool>()
+
+// extend segment i to this bar unless out of bars or taken before (ends here if taken now);
+// returns whether it is still extending
+segStep(int i) =>
+    line ln = array.get(segL, i)
+    int n = array.get(segN, i)
+    float p = line.get_y1(ln)
+    bool alive = n != 0
+    if alive
+        line.set_x2(ln, time)
+        array.set(segN, i, n > 0 ? n - 1 : n)
+        if (array.get(segT, i) ? high > p : low < p) or n == 1
+            alive := false
+    alive
+
+// a segment at the flat price p of the candle open at t0 and closed at chart bar time t1
+seg(bool top, float p, int t0, int t1, color col) =>
+    line ln = line.new(t0, p, t1, p, xloc = xloc.bar_time, color = col, width = segW,
+         style = getstyle(segSt))
+    array.push(segL, ln)
+    array.push(segN, segRight ? -1 : segExt)
+    array.push(segT, top)
+    int i = array.size(segL) - 1
+    // an HTF candle is flagged on the next chart bar: this one already extends it
+    if t1 < time and not segStep(i)
+        array.remove(segL, i)
+        array.remove(segN, i)
+        array.remove(segT, i)
+    else if array.size(segL) > 500
+        array.shift(segL)
+        array.shift(segN)
+        array.shift(segT)
+
 // flag the candle [o, h, l, c] of time frame tf, open at time t0, closed at chart bar
 // time t1 (label there, segments from t0 to t1)
 flag(string tf, float o, float h, float l, float c, int t0, int t1) =>
@@ -123,14 +164,10 @@ flag(string tf, float o, float h, float l, float c, int t0, int t1) =>
             mark(topL, topS, true, nm, sec, h, t0, t1)
         if fb
             mark(botL, botS, false, nm, sec, l, t0, t1)
-    int x1 = t1 + segExt * timeframe.in_seconds() * 1000
-    ex = segRight ? extend.right : extend.none
     if ft and segTop
-        line.new(t0, h, x1, h, xloc = xloc.bar_time, extend = ex, color = segTopC,
-             width = segW, style = getstyle(segSt))
+        seg(true, h, t0, t1, segTopC)
     if fb and segBot
-        line.new(t0, l, x1, l, xloc = xloc.bar_time, extend = ex, color = segBotC,
-             width = segW, style = getstyle(segSt))
+        seg(false, l, t0, t1, segBotC)
 
 // the HTF candle closed by the previous chart bar, flagged on the first bar of the next one
 doTF(string tf, bool on) =>
@@ -141,6 +178,14 @@ doTF(string tf, bool on) =>
          [open[1], high[1], low[1], close[1], time[1]], lookahead = barmerge.lookahead_on)
     if use and not na(t) and t != t[1] and bar_index > 0
         flag(tf, o, h, l, c, t, time[1])
+
+// extend the segments drawn on earlier bars
+if array.size(segL) > 0
+    for i = array.size(segL) - 1 to 0
+        if line.get_x2(array.get(segL, i)) < time and not segStep(i)
+            array.remove(segL, i)
+            array.remove(segN, i)
+            array.remove(segT, i)
 
 if tfSelf and barstate.isconfirmed
     flag(timeframe.period, open, high, low, close, time, time)
