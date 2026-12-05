@@ -8,7 +8,9 @@
 // A candle is flagged once it is closed (no repainting): the chart candle at its close, an
 // HTF candle on the first chart bar of the next one (request.security of the previous HTF bar
 // with lookahead, the usual non-repainting form), drawn at the last chart bar of that candle.
-// Labels carry the time frame name; segments mark the flat price over the candle.
+// Labels point to the flat price with the time frame name; when a higher time frame candle
+// closes flat at the price of lower time frame labels in it, they become one label for it.
+// Segments mark the flat price over the candle.
 
 //@version=6
 indicator("FlatHTF", overlay = true, max_lines_count = 500, max_labels_count = 500)
@@ -44,12 +46,14 @@ tfH4 = input.bool(true, "h4", group = GT, inline = "tf",
 
 GL = "Labels"
 showLbl = input.bool(true, "Show labels", group = GL, inline = "l1",
-     tooltip = "At the close of the flat candle, with the time frame name and top / bottom")
+     tooltip = "At the close of the flat candle, pointing down to a flat top or up to a flat bottom, " +
+     "with the time frame name. A lower time frame label is promoted when a higher time frame " +
+     "candle closes flat at the same price (within the tolerance)")
 lblSize = input.string("small", "size", options = ["tiny", "small", "normal", "large", "huge"],
      group = GL, inline = "l1")
 lblTop = input.color(color.red, "top", group = GL, inline = "l2")
 lblBot = input.color(color.green, "bottom", group = GL, inline = "l2")
-lblBoth = input.color(color.gray, "both", group = GL, inline = "l2")
+lblTxt = input.color(color.white, "text", group = GL, inline = "l2")
 
 GS = "Segments"
 segTop = input.bool(false, "Mark flat tops", group = GS, inline = "s1")
@@ -67,25 +71,66 @@ tfName(string tf) =>
     int s = timeframe.in_seconds(tf)
     s < 3600 ? "m" + str.tostring(s / 60) : s < 86400 ? "h" + str.tostring(s / 3600) : tf
 
-// flag the candle [o, h, l, c] of time frame name nm, open at time t0, closed at chart bar
+// labels drawn, oldest first, with the time frame (seconds) of each: tops and bottoms
+var array<label> topL = array.new<label>()
+var array<int> topS = array.new<int>()
+var array<label> botL = array.new<label>()
+var array<int> botS = array.new<int>()
+
+// the flat price p of a candle of time frame nm (sec seconds) open at t0 and closed at
+// chart bar time t1: promote the lower time frame labels in [t0, t1] at p (within the
+// tolerance), keeping the last one, moved to t1, or draw a new label
+mark(array<label> ls, array<int> ss, bool top, string nm, int sec, float p, int t0, int t1) =>
+    label keep = na
+    int i = array.size(ls) - 1
+    while i >= 0
+        label lb = array.get(ls, i)
+        int x = label.get_x(lb)
+        if x < t0
+            break
+        if array.get(ss, i) < sec and math.abs(label.get_y(lb) - p) <= tol
+            if na(keep)
+                keep := lb
+                array.set(ss, i, sec)
+            else
+                label.delete(lb)
+                array.remove(ls, i)
+                array.remove(ss, i)
+        i -= 1
+    if na(keep)
+        keep := label.new(t1, p, nm, xloc = xloc.bar_time, color = top ? lblTop : lblBot,
+             style = top ? label.style_label_down : label.style_label_up, textcolor = lblTxt,
+             size = getsize(lblSize))
+        array.push(ls, keep)
+        array.push(ss, sec)
+        if array.size(ls) > 500
+            array.shift(ls)
+            array.shift(ss)
+    else
+        label.set_x(keep, t1)
+        label.set_y(keep, p)
+        label.set_text(keep, nm)
+
+// flag the candle [o, h, l, c] of time frame tf, open at time t0, closed at chart bar
 // time t1 (label there, segments from t0 to t1)
-flag(string nm, float o, float h, float l, float c, int t0, int t1) =>
+flag(string tf, float o, float h, float l, float c, int t0, int t1) =>
     bool ft = doTop and h - math.max(o, c) <= tol
     bool fb = doBot and math.min(o, c) - l <= tol
-    if ft or fb
-        if showLbl
-            string txt = nm + (ft and fb ? " top+bottom" : ft ? " top" : " bottom")
-            color col = ft and fb ? lblBoth : ft ? lblTop : lblBot
-            label.new(t1, c, txt, xloc = xloc.bar_time, style = label.style_label_left,
-                 color = transparent, textcolor = col, size = getsize(lblSize))
-        int x1 = t1 + segExt * timeframe.in_seconds() * 1000
-        extend ex = segRight ? extend.right : extend.none
-        if ft and segTop
-            line.new(t0, h, x1, h, xloc = xloc.bar_time, extend = ex, color = segTopC,
-                 width = segW, style = getstyle(segSt))
-        if fb and segBot
-            line.new(t0, l, x1, l, xloc = xloc.bar_time, extend = ex, color = segBotC,
-                 width = segW, style = getstyle(segSt))
+    string nm = tfName(tf)
+    int sec = timeframe.in_seconds(tf)
+    if showLbl
+        if ft
+            mark(topL, topS, true, nm, sec, h, t0, t1)
+        if fb
+            mark(botL, botS, false, nm, sec, l, t0, t1)
+    int x1 = t1 + segExt * timeframe.in_seconds() * 1000
+    ex = segRight ? extend.right : extend.none
+    if ft and segTop
+        line.new(t0, h, x1, h, xloc = xloc.bar_time, extend = ex, color = segTopC,
+             width = segW, style = getstyle(segSt))
+    if fb and segBot
+        line.new(t0, l, x1, l, xloc = xloc.bar_time, extend = ex, color = segBotC,
+             width = segW, style = getstyle(segSt))
 
 // the HTF candle closed by the previous chart bar, flagged on the first bar of the next one
 doTF(string tf, bool on) =>
@@ -95,10 +140,10 @@ doTF(string tf, bool on) =>
     [o, h, l, c, t] = request.security(syminfo.tickerid, tf,
          [open[1], high[1], low[1], close[1], time[1]], lookahead = barmerge.lookahead_on)
     if use and not na(t) and t != t[1] and bar_index > 0
-        flag(tfName(tf), o, h, l, c, t, time[1])
+        flag(tf, o, h, l, c, t, time[1])
 
 if tfSelf and barstate.isconfirmed
-    flag(tfName(timeframe.period), open, high, low, close, time, time)
+    flag(timeframe.period, open, high, low, close, time, time)
 doTF("15", tfM15)
 doTF("60", tfH1)
 doTF("240", tfH4)
