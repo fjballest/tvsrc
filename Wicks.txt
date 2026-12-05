@@ -12,9 +12,21 @@ dAlt = input.bool(false, "Data from another symbol", group = GW, inline = "dsym"
      tooltip = "Draw the wicks of this symbol's candles, at the chart timeframe, instead of the chart's own")
 dSym = input.symbol("CME_MINI:MNQ1!", "", group = GW, inline = "dsym")
 
-string dataSym = dAlt ? dSym : syminfo.tickerid
-[dO, dH, dL, dC] = request.security(dataSym, timeframe.period, [open, high, low, close], gaps = barmerge.gaps_off,
-     lookahead = barmerge.lookahead_off)
+OHLC() =>
+    xo = open
+    xc = close
+    xh = high
+    xl = low
+    if dAlt
+        [dO, dH, dL, dC] = request.security(dSym, timeframe.period, [open, high, low, close], gaps = barmerge.gaps_off,
+         lookahead = barmerge.lookahead_off)
+        xo := dO
+        xc := dC
+        xh := dH
+        xl := dL
+    [xo, xh, xl, xc]
+
+[dO, dH, dL, dC] = OHLC()
 
 // one line per wick; TradingView removes the oldest lines past max_lines_count (500), so the last wicks that fit
 // are kept. On the live bar each tick is rolled back with its lines, so a new line per tick is right.
