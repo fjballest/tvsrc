@@ -68,6 +68,7 @@ bool domonth = false
 bool dotgif = false
 bool doses = false
 bool doeqhl = false
+bool doflat = false
 bool dondog = false
 bool donwog = false
 bool dorthog = input.bool(true, "RTHOGs (up to 15m)", group = G_EN, inline = "xdog")
@@ -261,6 +262,21 @@ string eqhlsty = getstyle("solid")
 int eqhlwid = 2
 string eqlblsize = "normal"
 
+const string G_FC = "Flat Candles"
+float fctolIn = float(0.0)
+bool fcself = false
+bool fcm15 = true
+bool fch1 = true
+bool fch4 = true
+int fcmax = 8
+int fckeep = 0
+color fctopcol = color.green
+color fcbotcol = color.red
+string fcsty = getstyle("solid")
+int fcwid = 2
+string fclblsize = "normal"
+int fcback = 3
+
 const string GRP_MAIN = "Macros and Events"
 bool dozones = false
 color zonecolor = color.blue
@@ -294,6 +310,7 @@ float rthogpo3min = rthogpo3minIn * sizeK
 float pmqmin = pmqminIn * sizeK
 float pmpo3min = pmpo3minIn * sizeK
 float eq3pts = eq3ptsIn * sizeK
+float fctol = fctolIn * sizeK
 
 // ============================================================ timeframe, timezone, definitions
 int tfsecs = timeframe.in_seconds()
@@ -306,6 +323,7 @@ bool preOn = dopremarket and tfsecs <= 300
 int rdx = tfsecs <= 60 ? 4 : 2
 
 string lblsz = getsize(eqlblsize)
+string fclsz = getsize(fclblsize)
 string dlblsz = getsize(dlblsize)
 string tglsz = getsize(tglblsize)
 string pmlsz = getsize(pmlblsize)
@@ -345,14 +363,16 @@ int lnPre = preOn ? 4 * nsesEff : 0
 int lnPmx = preOn ? pmkeep * ((dopmq ? 3 : 0) + (dopmpo3 ? 2 * pmpo3num : 0) + (dopmq or dopmpo3 ? 2 : 0))
      + (pmauto and dopmpo3 ? 12 : 0) : 0
 int lnEq = doeqhl ? (doeqd ? 4 : 2) * eqkeep : 0
+int lnFc = doflat ? 4 * fcmax + fckeep : 0
+int lbFc = doflat ? 2 * fcmax : 0
 int lbSes = doses and doseslbl ? 2 * nsesEff : 0
 int lbPre = preOn and doseslbl ? 2 * nsesEff : 0
 int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
 int lnYday = doyday ? 4 : 0
-int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + 10
-int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + 10
+int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + lnFc + 10
+int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + lbFc + 10
 int lnPerDay = (dolines ? 1 : 0) + (dodmaxmin ? 2 : 0) + (doeq ? 1 : 0) + (doopen ? 1 : 0)
 int lbPerDay = (doeq ? 1 : 0) + (doopen ? 1 : 0) + (dodaylbl and dodmaxmin ? 2 : 0)
 int daysByLn = lnPerDay > 0 ? math.floor((500 - lnReserve) / lnPerDay) : ndays
@@ -520,6 +540,19 @@ type Piv
     line ln = na
     label lb = na
 
+// [FC] a flat top / bottom: price p of the candle of time frame nm (sec seconds) open at t0, closed at chart bar
+// time t1; cl on the candle, ml and lb at the right margin
+type FlatC
+    float p
+    int t0
+    int t1
+    int sec
+    string nm
+    bool top
+    line cl = na
+    line ml = na
+    label lb = na
+
 type MonLn
     line ln = na
     label lbl = na
@@ -641,6 +674,8 @@ var array<Piv> hpv = array.new<Piv>()
 var array<Piv> lpv = array.new<Piv>()
 var array<Piv> hpvD = array.new<Piv>()
 var array<Piv> lpvD = array.new<Piv>()
+var array<FlatC> fcs = array.new<FlatC>()      // [FC] untaken flats, oldest first
+var array<line> fcTaken = array.new<line>()   // [FC] taken flats kept (fckeep)
 var array<MonLn> mls = array.new<MonLn>()
 var Gap ndog = na
 
@@ -1957,6 +1992,120 @@ if inWin and tfok and doeqhl and doeqd
         if not na(dpl)
             addPiv(lpvD, dpl, dpt, false, tolD)
 
+// ============================================================ [FC] flat candles
+// A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a higher high, a
+// lower low), drawn on its candle and, on the last bar, at the right margin. Important levels: rank 0.
+
+// m15, h1, h4 from a time frame string
+fcName(string tf) =>
+    int s = timeframe.in_seconds(tf)
+    s < 3600 ? "m" + str.tostring(s / 60) : s < 86400 ? "h" + str.tostring(s / 3600) : tf
+
+fcDrop(FlatC f) =>
+    rmLine(f.cl)
+    rmLine(f.ml)
+    rmLabel(f.lb)
+    true
+
+// add a flat; a higher time frame flat at the price of an untaken one on the same side replaces it, a lower or
+// equal one there is not added
+fcAdd(bool top, float p, int t0, int t1, int sec, string nm) =>
+    bool add = true
+    int i = fcs.size() - 1
+    while i >= 0
+        FlatC f = fcs.get(i)
+        if f.top == top and math.abs(f.p - p) <= fctol
+            if f.sec < sec
+                fcDrop(f)
+                fcs.remove(i)
+            else
+                add := false
+        i -= 1
+    if add
+        color c = attL(top ? fctopcol : fcbotcol, 0)
+        line cl = line.new(t0, p, t1, p, xloc = xloc.bar_time, color = c, style = fcsty, width = attW(fcwid, 0))
+        fcs.push(FlatC.new(p, t0, t1, sec, nm, top, cl))
+        int n = 0
+        for f in fcs
+            if f.top == top
+                n += 1
+        if n > fcmax
+            for j = 0 to fcs.size() - 1
+                FlatC f = fcs.get(j)
+                if f.top == top
+                    fcDrop(f)
+                    fcs.remove(j)
+                    break
+    true
+
+// the candle [o, h, l, c] of time frame tf, open at t0, closed at chart bar time t1
+fcFlag(string tf, float o, float h, float l, float c, int t0, int t1) =>
+    int sec = timeframe.in_seconds(tf)
+    string nm = fcName(tf)
+    if h - math.max(o, c) <= fctol
+        fcAdd(true, h, t0, t1, sec, nm)
+    if math.min(o, c) - l <= fctol
+        fcAdd(false, l, t0, t1, sec, nm)
+    true
+
+// the candle of tf closed by the previous chart bar, on the first chart bar of the next one (lookahead on the
+// previous HTF bar: no repaint); request.security only when used
+fcHTF(string tf, bool on) =>
+    int sec = timeframe.in_seconds(tf)
+    if on and (sec > tfsecs or (sec == tfsecs and not fcself))
+        [o, h, l, c, t] = request.security(syminfo.tickerid, tf, [open[1], high[1], low[1], close[1], time[1]],
+             lookahead = barmerge.lookahead_on)
+        if not na(t) and t != nz(t[1]) and bar_index > 0
+            fcFlag(tf, o, h, l, c, t, time[1])
+    true
+
+// taken flats: removed, or the last fckeep kept from their candle to this bar
+fcTake() =>
+    int i = fcs.size() - 1
+    while i >= 0
+        FlatC f = fcs.get(i)
+        if f.top ? cH > f.p : cL < f.p
+            rmLine(f.ml)
+            rmLabel(f.lb)
+            if fckeep > 0
+                f.cl.set_x2(time)
+                f.cl.set_color(attL(f.top ? fctopcol : fcbotcol, 1))
+                fcTaken.push(f.cl)
+                if fcTaken.size() > fckeep
+                    rmLine(fcTaken.shift())
+            else
+                rmLine(f.cl)
+            fcs.remove(i)
+        i -= 1
+    true
+
+// last bar: the margin segment (fcback bars back to the margin labels) and label of each untaken flat
+fcDraw() =>
+    int x = tright(xoff)
+    int xb = time - fcback * tfms
+    for f in fcs
+        color c = attL(f.top ? fctopcol : fcbotcol, 0)
+        string txt = (f.top ? "Flat ↓ " : "Flat ↑ ") + f.nm
+        if na(f.ml)
+            f.ml := line.new(xb, f.p, x, f.p, xloc = xloc.bar_time, color = c, style = fcsty,
+                 width = attW(fcwid, 0))
+            f.lb := label.new(x, f.p, txt, xloc = xloc.bar_time, style = label.style_label_left,
+                 color = transparent, textcolor = c, size = fclsz, text_formatting = text.format_bold)
+        else
+            f.ml.set_xy1(xb, f.p)
+            f.ml.set_xy2(x, f.p)
+            f.lb.set_xy(x, f.p)
+            f.lb.set_text(txt)
+    true
+
+if inWin and tfok and doflat
+    if fcself and barstate.isconfirmed
+        fcFlag(timeframe.period, open, high, low, close, time, time)
+    fcHTF("15", fcm15)
+    fcHTF("60", fch1)
+    fcHTF("240", fch4)
+    fcTake()
+
 // ============================================================ months
 // [MON] a previous month high (low) is taken once a completed day after that month closes above (below) it and
 // at least one of its 15m candles opens above (below) it. Evaluated on the daily bars (their whole history, the
@@ -2422,6 +2571,8 @@ if finalBar and tfok
         if doeqd
             drawEq(hpvD, true, " D", attL(eqhcol, 1))
             drawEq(lpvD, false, " D", attL(eqlcol, 1))
+    if doflat
+        fcDraw()
     if doyday
         drawY(ydoln, ydt, ydo, "PDO")
         drawY(ydcln, ydtc, ydc, "PDC")

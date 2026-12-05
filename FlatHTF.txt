@@ -32,7 +32,7 @@ getsize(string s) =>
         => size.normal
 
 GF = "Flat candles"
-tol = input.float(1.0, "Tolerance (price)", minval = 0, step = 0.25, group = GF,
+tol = input.float(0.0, "Tolerance (price)", minval = 0, step = 0.25, group = GF,
      tooltip = "A top (bottom) is flat when high - max(open, close) (min(open, close) - low) is at most this")
 doTop = input.bool(true, "Flat tops", group = GF, inline = "tb")
 doBot = input.bool(true, "Flat bottoms", group = GF, inline = "tb")
@@ -45,28 +45,28 @@ tfH4 = input.bool(true, "h4", group = GT, inline = "tf",
      tooltip = "Time frames lower than the chart's are skipped, and so is the chart's own when Chart is on")
 
 GL = "Labels"
-showLbl = input.bool(true, "Show labels", group = GL, inline = "l1",
+showLbl = input.bool(false, "Show labels", group = GL, inline = "l1",
      tooltip = "At the close of the flat candle, pointing down to a flat top or up to a flat bottom, " +
      "with the time frame name. A lower time frame label is promoted when a higher time frame " +
      "candle closes flat at the same price (within the tolerance)")
 lblSize = input.string("small", "size", options = ["tiny", "small", "normal", "large", "huge"],
      group = GL, inline = "l1")
-lblTop = input.color(color.red, "top", group = GL, inline = "l2")
-lblBot = input.color(color.green, "bottom", group = GL, inline = "l2")
+lblTop = input.color(color.green, "top", group = GL, inline = "l2")
+lblBot = input.color(color.red, "bottom", group = GL, inline = "l2")
 lblTxt = input.color(color.white, "text", group = GL, inline = "l2")
 
 GS = "Segments"
-segTop = input.bool(false, "Mark flat tops", group = GS, inline = "s1")
-segBot = input.bool(false, "Mark flat bottoms", group = GS, inline = "s1",
+segTop = input.bool(true, "Mark flat tops", group = GS, inline = "s1")
+segBot = input.bool(true, "Mark flat bottoms", group = GS, inline = "s1",
      tooltip = "A segment at the flat price, from the open to the close of the candle")
-segTopC = input.color(color.red, "top", group = GS, inline = "s2")
-segBotC = input.color(color.green, "bottom", group = GS, inline = "s2")
+segTopC = input.color(color.green, "top", group = GS, inline = "s2")
+segBotC = input.color(color.red, "bottom", group = GS, inline = "s2")
 segW = input.int(1, "width", minval = 1, maxval = 5, group = GS, inline = "s2")
 segSt = input.string("solid", "", options = ["solid", "dashed", "dotted"], group = GS, inline = "s2")
 segExt = input.int(0, "Extend (chart bars)", minval = 0, group = GS, inline = "s3",
      tooltip = "Past the close of the candle, up to this many chart bars, ending earlier at the bar " +
      "that takes the level (a higher high than a flat top, a lower low than a flat bottom)")
-segRight = input.bool(false, "Until taken", group = GS, inline = "s3",
+segRight = input.bool(true, "Until taken", group = GS, inline = "s3",
      tooltip = "Extend with no maximum, until the level is taken")
 
 // m15, h1, h4, D... from a time frame string
