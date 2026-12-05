@@ -6,12 +6,13 @@
  *   and DAX (Madrid time): day / week / month high, low and close, the midnight open, the day
  *   equilibrium, REHs / RELs, the Asia, London, NY AM and NY PM sessions (killzones), the premarket
  *   range with quadrants and stddevs, NDOG / NWOG / RTHOG opening gaps with quadrants and stddevs
- *   (including the "auto" stddevs and the combined "RTHOG +2 PMKT +3" labels), EQH / EQL, TGIF
+ *   (including the "auto" stddevs and the combined "RTHOG +2 PMKT +3" labels), EQH / EQL, flat
+ *   candles (m15 / h1 / h4, until taken), TGIF
  *   levels, macros (optional background), silver bullet and the active session / macro table.
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 94b7deeee43b933e40e8efb9fd96d896). Parameter names are the Pine variable names and the
+ *   (md5 557ad88ae13a65b738185a53c96a6cd2). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -27,6 +28,9 @@
  *     are built here from the chart bars. A day is the futures trading day (18:00-17:00 New York
  *     for US, the Madrid calendar day for EU). Months whose start is not in the loaded history are
  *     skipped, so the month lines need about 4 months of chart history; the ATR needs 15 days.
+ *   - Flat candles: the m15 / h1 / h4 candles are built from the chart bars too (the trading day starts at
+ *     18:00 New York for US, midnight Madrid for EU, h4 candles count from there), and the chart's own flat
+ *     candle is taken on the next bar (committed bars only).
  *   - Time zones come from Intl.DateTimeFormat (America/New_York or Europe/Madrid), independent of
  *     the platform time zone. The bar timestamp is taken as the bar open time (as in Pine).
  *   - "market" (Auto / US / EU) replaces the Pine "Zone" input; Auto picks EU when the contract or
@@ -83,6 +87,7 @@ const PARAMS = {
     dorthog: ps.bool(true),
     dopremarket: ps.bool(true),
     doeqhl: ps.bool(true),
+    doflat: ps.bool(true),
     domacrobg: ps.bool(true),
     // Time & Settings
     market: ps.enum({ Auto: "Auto", US: "US", EU: "EU" }, "Auto"),
@@ -207,6 +212,20 @@ const PARAMS = {
     eqhlsty: ps.enum(STYLES, "solid"),
     eqhlwid: ps.number(2, 1, 1),
     eqlblsize: ps.enum(SIZES, "normal"),
+    // Flat Candles
+    fctol: ps.number(0.0, 0.25, 0),
+    fcself: ps.bool(false),
+    fcm15: ps.bool(true),
+    fch1: ps.bool(true),
+    fch4: ps.bool(true),
+    fcmax: ps.number(5, 1, 1),
+    fckeep: ps.number(0, 1, 0),
+    fctopcol: ps.color(C_GREEN),
+    fcbotcol: ps.color(C_RED),
+    fcsty: ps.enum(STYLES, "solid"),
+    fcwid: ps.number(2, 1, 1),
+    fclblsize: ps.enum(SIZES, "normal"),
+    fcback: ps.number(3, 1, 0),
     // Macros and Events
     dozones: ps.bool(true),
     zonecolor: ps.color(C_BLUE),
@@ -531,7 +550,7 @@ class ICTlevels {
         const ci = this.contractInfo || {};
         // [NQS] point sizes are given for NQ
         this.sizeK = P.nqscale ? nqScaleOf(ci) : 1;
-        for (const n of ["rthogqmin", "rthogpo3min", "pmqmin", "pmpo3min", "eq3pts"]) P[n] = Number(P[n]) * this.sizeK;
+        for (const n of ["rthogqmin", "rthogpo3min", "pmqmin", "pmpo3min", "eq3pts", "fctol"]) P[n] = Number(P[n]) * this.sizeK;
         const nm = String((ci.contract || "") + " " + (ci.product || "")).toUpperCase();
         const autoEU = nm.indexOf("DAX") >= 0 || nm.indexOf("FDX") >= 0 || nm.indexOf("GERMANY") >= 0;
         const useUS = P.market === "US" || (P.market !== "EU" && !autoEU);
@@ -630,6 +649,9 @@ class ICTlevels {
             dgaps: [], wgaps: [], ndog: null, rthogs: [],
             hpv: [], lpv: [], hpvD: [], lpvD: [],
             sh3p: [], sh3t: [], sl3p: [], sl3t: [],
+            // [FC] flat candles: untaken { p, i0, i1, sec, nm, top }, taken kept { p, i0, i1, top }, and the
+            // m15 / h1 / h4 candles being built { key, o, h, l, c, i0, i1 } by seconds
+            fcs: [], fcTaken: [], fcb: {},
             hist: [],         // last bars: { h, l }
             // [LVL] candles of max(15m, chart timeframe): number of the current one and the last six (high, low,
             // open, close, first bar), average range of the completed ones (EMA)
@@ -1170,6 +1192,11 @@ class ICTlevels {
             }
         }
 
+        // ---------------- [FC] flat candles
+        if (tfok && P.doflat) {
+            this.fcStep(i, open, high, low, close, tfsecs, dkey, p, pv);
+        }
+
         S.prev = { t, o: open, h: high, l: low, c: close, tsec, dow, mktEnds, i, flW: flWmax, uw: flUw, lw: flLw };
 
         // ---------------- per-bar output: macro background
@@ -1406,6 +1433,90 @@ class ICTlevels {
     }
 
     // ------------------------------------------------------------ drawing (last bar, from the state)
+    // ------------------------------------------------------------ [FC] flat candles
+    // A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a higher high, a
+    // lower low), drawn on its candle and at the right margin. The m15 / h1 / h4 candles are built from the chart
+    // bars (the trading day starts at 18:00 New York for US, midnight Madrid for EU) and used on the first bar
+    // after them, as Pine; the chart's own candle too (committed bars only). Important levels: rank 0.
+    fcName(sec) {
+        return sec < 3600 ? "m" + (sec / 60) : "h" + (sec / 3600);
+    }
+
+    // add a flat; a higher time frame flat at the price of an untaken one on the same side replaces it, a lower or
+    // equal one there is not added
+    fcAdd(f) {
+        const S = this.S, tol = this.P.fctol;
+        let add = true;
+        for (let k = S.fcs.length - 1; k >= 0; k--) {
+            const g = S.fcs[k];
+            if (g.top === f.top && Math.abs(g.p - f.p) <= tol) {
+                if (g.sec < f.sec) {
+                    S.fcs.splice(k, 1);
+                } else {
+                    add = false;
+                }
+            }
+        }
+        if (!add) {
+            return;
+        }
+        S.fcs.push(f);
+        const side = S.fcs.filter(g => g.top === f.top);
+        if (side.length > this.P.fcmax) {
+            S.fcs.splice(S.fcs.indexOf(side[0]), 1);
+        }
+    }
+
+    fcFlag(o, h, l, c, i0, i1, sec) {
+        const tol = this.P.fctol, nm = this.fcName(sec);
+        if (h - Math.max(o, c) <= tol) {
+            this.fcAdd({ p: h, i0, i1, sec, nm, top: true });
+        }
+        if (Math.min(o, c) - l <= tol) {
+            this.fcAdd({ p: l, i0, i1, sec, nm, top: false });
+        }
+    }
+
+    fcStep(i, open, high, low, close, tfsecs, dkey, p, pv) {
+        const S = this.S, P = this.P;
+        // the chart's previous (committed) candle
+        if (P.fcself && pv) {
+            this.fcFlag(pv.o, pv.h, pv.l, pv.c, pv.i, pv.i, tfsecs);
+        }
+        const m = (p.h * 60 + p.mi - (this.C.useUS ? 1080 : 0) + 1440) % 1440;
+        for (const [sec, on] of [[900, P.fcm15], [3600, P.fch1], [14400, P.fch4]]) {
+            if (!on || sec < tfsecs || (sec === tfsecs && P.fcself)) {
+                continue;
+            }
+            const key = dkey * 1000 + Math.floor(m / (sec / 60));
+            const b = S.fcb[sec];
+            if (!b || b.key !== key) {
+                if (b) {
+                    this.fcFlag(b.o, b.h, b.l, b.c, b.i0, b.i1, sec);
+                }
+                S.fcb[sec] = { key, o: open, h: high, l: low, c: close, i0: i, i1: i };
+            } else {
+                b.h = Math.max(b.h, high);
+                b.l = Math.min(b.l, low);
+                b.c = close;
+                b.i1 = i;
+            }
+        }
+        // taken: removed, or the last fckeep kept from their candle to this bar
+        for (let k = S.fcs.length - 1; k >= 0; k--) {
+            const f = S.fcs[k];
+            if (f.top ? high > f.p : low < f.p) {
+                if (P.fckeep > 0) {
+                    S.fcTaken.push({ p: f.p, i0: f.i0, i1: i, top: f.top });
+                    if (S.fcTaken.length > P.fckeep) {
+                        S.fcTaken.shift();
+                    }
+                }
+                S.fcs.splice(k, 1);
+            }
+        }
+    }
+
     render(i) {
         const S = this.S, C = this.C, P = this.P, c = this.ctx;
         const G = new Gfx();
@@ -1659,6 +1770,20 @@ class ICTlevels {
             if (P.doeqd) {
                 drawEq(S.hpvD, true, " D", attL(P, P.eqhcol, 1));
                 drawEq(S.lpvD, false, " D", attL(P, P.eqlcol, 1));
+            }
+        }
+
+        // ---- [FC] flat candles: on the candle, and from fcback bars back to the margin label; taken ones kept
+        if (P.doflat) {
+            const sz = fs(P.fclblsize), w = attW(P, P.fcwid, 0);
+            for (const f of S.fcs) {
+                const col = attL(P, f.top ? P.fctopcol : P.fcbotcol, 0);
+                G.line(f.i0, f.i1, f.p, col, P.fcsty, w);
+                G.line(i - P.fcback, xr, f.p, col, P.fcsty, w);
+                G.text(xr, f.p, (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, col, sz, true);
+            }
+            for (const f of S.fcTaken) {
+                G.line(f.i0, f.i1, f.p, attL(P, f.top ? P.fctopcol : P.fcbotcol, 1), P.fcsty, w);
             }
         }
 

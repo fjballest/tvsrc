@@ -18,6 +18,7 @@ On a chart of 1 hour or lower, ICTlevels can draw:
 | NDOG / NWOG | New day and new week opening gaps, optionally combined when they sit at similar prices | 1h or lower |
 | RTHOG | Regular trading hours opening gap: settlement, open, CE, quadrants and standard deviations | 15m or lower |
 | EQH / EQL | Unswept equal highs and lows from chart swings and from daily swings | 1h or lower |
+| Flat candles | Untaken flat tops and bottoms (no wick) of m15, h1 and h4 candles (optionally the chart's) | 1h or lower |
 | Status table | Active session, macro and silver bullet names, object cap note | 1h or lower |
 
 On 2h, 4h, daily or higher charts the indicator draws nothing.
@@ -25,7 +26,7 @@ On 2h, 4h, daily or higher charts the indicator draws nothing.
 ICTlevels is also available split in two, generated from it and always in sync with it:
 
 - **ICTgaps** (`ICTgaps.txt`): only the gaps and ranges: NDOG / NWOG, RTHOG (with its settlement, quadrants, octants and standard deviations) and the premarket range. Its settings are **Time & Settings**, **Gaps and Ranges** and **Premarket Range**. The premarket high and low use the default session line style and labels (session max / min and labels on), as in ICTlevels.
-- **ICTday** (`ICTday.txt`): everything else: month, day and week levels, REH / REL, TGIF, sessions, EQH / EQL and the macros and events table. It has all the other settings groups.
+- **ICTday** (`ICTday.txt`): everything else: month, day and week levels, REH / REL, TGIF, sessions, EQH / EQL, flat candles and the macros and events table. It has all the other settings groups.
 
 Both together draw what ICTlevels draws (each with its own 500 object budget). Use one of the two pairs: ICTlevels alone, or ICTgaps with ICTday.
 
@@ -262,7 +263,26 @@ Equal highs and lows are obvious stop clusters and ICT's classic liquidity targe
 
 Equal levels appear only after the second swing is confirmed, that is 3 bars (the pivot length) after it on the chart timeframe, or a few days later for daily swings.
 
-### 4.11 Status table and macros
+### 4.11 Flat candles
+
+**What you see**
+
+A flat top is a candle with no upper wick: its high is at its body top (the higher of open and close), or at most "tolerance" points above it (0 by default). A flat bottom has no lower wick. Price usually comes back to take these levels, so each untaken one is drawn twice:
+
+- a short line on the candle itself, at the flat price, from the candle's first to its last chart bar;
+- a short line from a few bars before the last bar ("margin segment: bars back", 3) to the right margin, with a bold label: **Flat ↓ h1** for a flat top (green), **Flat ↑ m15** for a flat bottom (red). The arrow shows where the level sits, and the name is the candle's time frame.
+
+They look at m15, h1 and h4 candles by default, and optionally at the chart's own candles ("chart"). Time frames below the chart's are skipped. A candle is used once it has closed: an m15, h1 or h4 candle on the first chart bar after it (nothing repaints), a chart candle at its close. When a higher time frame candle is flat at the price of an untaken flat on the same side (within the tolerance), as when the last m15 of a flat h1 candle is flat too, the level is shown once, as the higher time frame one.
+
+A flat is **taken** when price trades beyond it: a higher high than a flat top, a lower low than a flat bottom. Taken flats are removed, unless "keep taken" is above 0: then the last N taken ones stay as a line from their candle to the bar that took them, one rank fainter. The 5 most recent untaken flats per side are drawn ("untaken per side").
+
+Flats are important levels: they are drawn in the important rank, so attenuation dims them the least.
+
+**How to use it**
+
+A flat top or bottom is a level nobody has traded beyond yet, with resting orders right above (below) it: liquidity that price tends to run. Use the untaken ones of the higher time frames as targets in the direction of the bias, or watch for a run on them before a reversal.
+
+### 4.12 Status table and macros
 
 **What you see**
 
@@ -283,7 +303,7 @@ Optionally ("Flag macros" in Enable / Filter, on by default) the chart backgroun
 
 ICT macros are short windows in which the algorithm is expected to seek liquidity or rebalance an imbalance; silver bullet windows are one-hour windows for a fair value gap entry toward liquidity. The table tells you at a glance whether you are inside one.
 
-### 4.12 Label reference
+### 4.13 Label reference
 
 | Label | Meaning |
 | --- | --- |
@@ -315,6 +335,7 @@ Dates in labels are the day of the month followed by the month: one letter when 
 | EQH, EQL | Untaken equal highs or lows on the chart timeframe |
 | eqH, eqL | The same, when the later swing went beyond the earlier one (higher high, lower low) |
 | EQH D, EQL D | Untaken equal highs or lows on daily swings |
+| Flat ↓ h1, Flat ↑ m15 | Untaken flat top (down arrow) or flat bottom (up arrow) of a candle of that time frame |
 
 ## 5. Settings reference
 
@@ -328,11 +349,12 @@ The first group: one switch per feature, so you can turn features on and off wit
 | --- | --- | --- |
 | Attenuation | 2 (0 to 4) | Dims the drawings: 0 as configured, 4 the most dimmed. See below. |
 | Ignore wicks longer than (daily ATRs) | 6 | Bad data filter. A wick longer than this many daily ATRs (chart, daily or monthly candle) is taken as a bad print: the candle's high or low is taken at its body, so day, session, week and month highs and lows, swings, EQH / EQL and ranges leave it out. 0 turns it off. Also in ICTgaps and ICTday |
-| Scale sizes using NQ sizes as reference | on | Sizes in points are set for NQ. When on, they are multiplied by a fixed factor for the chart instrument, roughly its typical range relative to NQ: ES 0.2, YM 1.3, RTY 0.1, DAX 0.7 (with their micros and CFDs: MES, US500, SPX; MYM, US30; M2K, US2000; FDXM, GER40, DE40...); NQ, MNQ, NAS100 and US100 are 1, and any other instrument keeps the sizes as given. Scaled: the RTHOG and PMKT minimum sizes for quadrants and for stddevs, and the EQH / EQL tolerance. Also in ICTgaps and ICTday. Off: the sizes are used as typed |
+| Scale sizes using NQ sizes as reference | on | Sizes in points are set for NQ. When on, they are multiplied by a fixed factor for the chart instrument, roughly its typical range relative to NQ: ES 0.2, YM 1.3, RTY 0.1, DAX 0.7 (with their micros and CFDs: MES, US500, SPX; MYM, US30; M2K, US2000; FDXM, GER40, DE40...); NQ, MNQ, NAS100 and US100 are 1, and any other instrument keeps the sizes as given. Scaled: the RTHOG and PMKT minimum sizes for quadrants and for stddevs, the EQH / EQL tolerance and the flat candle tolerance. Also in ICTgaps and ICTday. Off: the sizes are used as typed |
 | Month max/min/close (last 3 months) | on | Draws the high, low and close of the last three completed months. |
 | TGIF levels | on | Draws the TGIF levels on Friday, or on Monday, while they apply. |
 | Sessions | on | Draws the Asia, London, NY AM and NY PM sessions and their high and low. |
 | EQH / EQL | on | Draws untaken equal highs and lows of the chart timeframe. |
+| Flat candles | on | Draws untaken flat tops and bottoms of m15, h1 and h4 candles (Flat Candles). On its own row. |
 | NDOGs | on | Draws new day opening gaps. |
 | NWOGs | on | Draws new week opening gaps. |
 | RTHOGs (up to 15m) | on | Draws regular trading hours opening gaps (15m or lower charts). |
@@ -341,7 +363,7 @@ The first group: one switch per feature, so you can turn features on and off wit
 
 Attenuation dims the drawings without changing their settings. Drawings have three ranks:
 
-- Important: the last midnight open (M.O.), untaken day and session highs and lows that are swings or flat (REH / REL), the current and previous RTHOG, TGIF levels, NWOGs and the last NDOG.
+- Important: the last midnight open (M.O.), untaken day and session highs and lows that are swings or flat (REH / REL), the current and previous RTHOG, TGIF levels, NWOGs, the last NDOG and the untaken flat candles.
 - Normal: month lines, yesterday's open and close (PDO / PDC), session highs and lows that are not swings (or not decided yet), taken highs and lows, body levels, week vertical lines, the quadrants and octants of the current RTHOG, the PMKT high and low, EQH / EQL and the macro background.
 - Minor: day highs and lows that are not swings, yesterday's taken high and low (PDH / PDL), day vertical lines, eq, older M.O.s, older NDOGs, old RTHOGs (the short marks), the RTHOG deviations, and the PMKT quadrants and deviations.
 
@@ -509,7 +531,25 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | (no label, width) | 2 | Width of the EQH / EQL lines. |
 | label size | normal | Text size of the EQH / EQL labels. |
 
-### 5.10 Macros and Events
+### 5.10 Flat Candles
+
+| Label in dialog | Default | What it does |
+| --- | --- | --- |
+| tolerance (points) | 0 | A top (bottom) is flat when the high is at most this above the body top (the low at most this below the body bottom). Also the distance within which a higher time frame flat replaces a lower one. |
+| chart | off | Also look for flat candles on the chart time frame. |
+| m15 | on | Look for flat m15 candles (skipped on charts above 15m, and on 15m when chart is on). |
+| h1 | on | Look for flat h1 candles. |
+| h4 | on | Look for flat h4 candles. |
+| untaken per side | 5 (1 to 20) | Untaken flat tops (and bottoms) drawn, the most recent ones. |
+| keep taken | 0 (0 to 20) | Taken flats are removed; with N above 0 the last N stay, as a line from their candle to the bar that took them. |
+| top | green | Color of flat tops. |
+| bottom | red | Color of flat bottoms. |
+| (no label, style) | solid | Style of the flat lines. |
+| (no label, width) | 2 | Width of the flat lines. |
+| label size | normal | Text size of the Flat labels. |
+| margin segment: bars back | 3 (0 to 50) | The margin line starts this many bars before the last bar. |
+
+### 5.11 Macros and Events
 
 | Label in dialog | Default | What it does |
 | --- | --- | --- |
@@ -529,7 +569,7 @@ ICTlevels defines **no alerts**: it has no alert conditions and makes no alert c
 
 ### Object limits
 
-TradingView allows a script at most 500 lines, 500 labels and 500 boxes. ICTlevels never lets the limit delete objects silently. Before drawing, it reserves room for every enabled module (months, gaps, RTHOG, sessions, premarket ranges and deviations, EQH/EQL, TGIF, plus 10 spare) and then fits as many days as possible into what is left:
+TradingView allows a script at most 500 lines, 500 labels and 500 boxes. ICTlevels never lets the limit delete objects silently. Before drawing, it reserves room for every enabled module (months, gaps, RTHOG, sessions, premarket ranges and deviations, EQH/EQL, flat candles (2 lines and a label per untaken flat, one line per taken one kept), TGIF, plus 10 spare) and then fits as many days as possible into what is left:
 
 - "Sessions to keep" is capped at 40 and "Gaps to keep" at 15.
 - "Number of days" is lowered to what fits, never below 1.

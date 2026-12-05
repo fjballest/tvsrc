@@ -296,7 +296,7 @@ bool fch4 = input.bool(true, "h4", group = G_FC, inline = "fc2",
      + "chart's own when chart is on. A candle is used once closed: the chart candle at its close, the others on "
      + "the first chart bar after it. When a flat of a higher time frame is at the price of an untaken one (within "
      + "the tolerance), the level is shown once, with the higher time frame.")
-int fcmax = input.int(8, "untaken per side", minval = 1, maxval = 20, group = G_FC, inline = "fc3",
+int fcmax = input.int(5, "untaken per side", minval = 1, maxval = 20, group = G_FC, inline = "fc3",
      tooltip = "The most recent untaken flat tops (bottoms) drawn")
 int fckeep = input.int(0, "keep taken", minval = 0, maxval = 20, group = G_FC, inline = "fc3",
      tooltip = "Taken flats are removed. With N > 0 the last N taken ones stay, as a line from their candle to "

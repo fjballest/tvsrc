@@ -1,10 +1,10 @@
 // ICTlevels for NinjaTrader 8 (NinjaScript indicator, C#)
 //
 // Day/week/month levels, Asia/London/NY session ranges (killzones), NDOG/NWOG/RTHOG gaps with
-// quadrants and standard deviations, premarket range, EQH/EQL, PO3 lines, TGIF levels, macros,
+// quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 94b7deeee43b933e40e8efb9fd96d896),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 557ad88ae13a65b738185a53c96a6cd2),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -34,6 +34,8 @@
 //   - Monthly and daily data come from AddDataSeries (completed bars only), so they need enough loaded
 //     days on the chart; month lines start at the first loaded bar when the month starts earlier.
 //   - Pivots (ta.pivothigh / ta.pivotlow) use strict comparisons on both sides.
+//   - Flat candles: the m15, h1 and h4 candles come from extra data series (completed bars, your trading
+//     hours template), so they can differ from TradingView's; their flats are added on the next chart bar.
 
 #region Using declarations
 using System;
@@ -206,6 +208,18 @@ namespace NinjaTrader.NinjaScript.Indicators
 			public double pr = double.NaN; // price of the right (later) swing
 		}
 
+		// [FC] a flat top / bottom: price p of the candle of time frame nm (sec seconds) whose first and last
+		// chart bars end at t0 and t1; drawn on its candle and at the right margin until taken
+		private class IFlat
+		{
+			public int id;
+			public double p;
+			public DateTime t0, t1;
+			public int sec;
+			public string nm;
+			public bool top;
+		}
+
 		#endregion
 
 		#region Fields
@@ -232,6 +246,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private IGap ndog;
 		private List<IRthog> rthogs;
 		private List<IPiv> hpv, lpv, hpvD, lpvD;
+		private List<IFlat> fcs, fcPend;      // [FC] untaken flats (oldest first), HTF flats not added yet
+		private List<string> fcTaken;         // [FC] tags of the taken flats kept (FcKeep)
 		private List<double> sh3p, sl3p;
 		private List<DateTime> sh3t, sl3t;
 		private LL[] mls;
@@ -257,7 +273,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private HashSet<int> mTkH = new HashSet<int>(), mTkL = new HashSet<int>();
 		private double dMo = double.NaN, dXo = double.NaN;  // lowest / highest 15m open of the current day
 		private bool flatHi, flatLo;  // [LVL] flat top / bottom of this chart candle and the previous one
-		private SimpleFont fTg, fPm, fEq, fNormal, fTable;
+		private SimpleFont fTg, fPm, fEq, fFc, fNormal, fTable;
 
 		// per bar
 		private DateTime barTz;
@@ -476,6 +492,20 @@ namespace NinjaTrader.NinjaScript.Indicators
 				EqhlStyle = DashStyleHelper.Solid;
 				EqhlWidth = 2;
 				EqLabelSize = ICTlevelsTextSize.Normal;
+				DoFlat = true;
+				FcTol = 0.0;
+				FcSelf = false;
+				FcM15 = true;
+				FcH1 = true;
+				FcH4 = true;
+				FcMax = 5;
+				FcKeep = 0;
+				FcTopColor = PineGreen;
+				FcBotColor = PineRed;
+				FcStyle = DashStyleHelper.Solid;
+				FcWidth = 2;
+				FcLabelSize = ICTlevelsTextSize.Normal;
+				FcBack = 3;
 				DoZones = true;
 				ZoneColor = PineBlue;
 				DoMacros = true;
@@ -494,6 +524,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 				AddDataSeries(BarsPeriodType.Month, 1);  // BarsArray[2]: month high / low / close
 				AddDataSeries(BarsPeriodType.Minute, 15); // BarsArray[3]: 15m opens for the taken month levels
 				AddDataSeries(BarsPeriodType.Minute, 1);  // BarsArray[4]: 1m prices at the RTH close / open
+				AddDataSeries(BarsPeriodType.Minute, 60); // BarsArray[5]: h1 flat candles
+				AddDataSeries(BarsPeriodType.Minute, 240); // BarsArray[6]: h4 flat candles
 			}
 			else if (State == State.DataLoaded)
 			{
@@ -534,6 +566,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			fTg = MkFont(TgLabelSize, false);
 			fPm = MkFont(PmLabelSize, false);
 			fEq = MkFont(EqLabelSize, true);
+			fFc = MkFont(FcLabelSize, true);
 			fNormal = MkFont(ICTlevelsTextSize.Normal, false);
 			fTable = MkFont(ICTlevelsTextSize.Large, false);
 
@@ -611,6 +644,9 @@ namespace NinjaTrader.NinjaScript.Indicators
 			lpv = new List<IPiv>();
 			hpvD = new List<IPiv>();
 			lpvD = new List<IPiv>();
+			fcs = new List<IFlat>();
+			fcPend = new List<IFlat>();
+			fcTaken = new List<string>();
 			sh3p = new List<double>();
 			sl3p = new List<double>();
 			sh3t = new List<DateTime>();
@@ -653,6 +689,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			DayMaxColor = Fz(DayMaxColor);
 			DayMinColor = Fz(DayMinColor);
 			EqColor = Fz(EqColor);
+			FcTopColor = Fz(FcTopColor);
+			FcBotColor = Fz(FcBotColor);
 			OpenColor = Fz(OpenColor);
 			YColor = Fz(YColor);
 			TgUpColor = Fz(TgUpColor);
@@ -683,7 +721,18 @@ namespace NinjaTrader.NinjaScript.Indicators
 		{
 			if (BarsInProgress == 3)
 			{
+				FcHtfBar(3, 900, FcM15);
 				On15mBar();
+				return;
+			}
+			if (BarsInProgress == 5)
+			{
+				FcHtfBar(5, 3600, FcH1);
+				return;
+			}
+			if (BarsInProgress == 6)
+			{
+				FcHtfBar(6, 14400, FcH4);
 				return;
 			}
 			if (BarsInProgress == 1)
@@ -1052,6 +1101,9 @@ namespace NinjaTrader.NinjaScript.Indicators
 						Add3(sl3p, sl3t, pl3, Time[1]);
 				}
 			}
+			// ---------------------------------------------------- [FC] flat candles
+			if (DoFlat)
+				FcBar(inWin);
 			// daily swings: previous completed daily bar only
 			if (inWin && DoEqhl && DoEqDaily)
 			{
@@ -1303,6 +1355,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 					DrawEq(lpvD, false, " D", AttL(EqlColor, 1));
 				}
 			}
+			if (DoFlat)
+				FcDraw();
 			if (DoYday)
 				DrawYday();
 			if (DoMonth)
@@ -2752,6 +2806,153 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		#endregion
 
+		#region Flat candles
+
+		// [FC] A flat top (bottom): the high (low) is within FcTol (points, NQ scaled) of the body. Kept until
+		// price takes it (a higher high, a lower low), drawn on its candle and, on the last bar, at the right
+		// margin. Important levels: rank 0.
+		private double FcTolK()
+		{
+			return FcTol * sizeK;
+		}
+
+		private string FcTag(IFlat f)
+		{
+			return TagPfx + "fc" + f.id + "_";
+		}
+
+		private void FcDrop(IFlat f)
+		{
+			Rm(FcTag(f) + "cl");
+			Rm(FcTag(f) + "ml");
+			Rm(FcTag(f) + "lb");
+		}
+
+		private Brush FcColor(bool top, int rank)
+		{
+			return AttL(top ? FcTopColor : FcBotColor, rank);
+		}
+
+		// a closed candle of the m15 / h1 / h4 series k: its flats wait for the next chart bar (as Pine, which
+		// sees the HTF candle on the first chart bar after it). Skipped below the chart time frame, and at it
+		// when the chart's own flats are on.
+		private void FcHtfBar(int k, int sec, bool on)
+		{
+			if (!DoFlat || !on || !tfok || CurrentBars[k] < 0 || sec < tfsecs || (sec == tfsecs && FcSelf))
+				return;
+			DateTime tc = Times[k][0];
+			DateTime t0 = tc.AddSeconds(-sec + tfsecs);
+			string nm = sec < 3600 ? "m" + (sec / 60) : "h" + (sec / 3600);
+			FcFlag(fcPend, Opens[k][0], Highs[k][0], Lows[k][0], Closes[k][0], t0, tc, sec, nm);
+		}
+
+		private void FcFlag(List<IFlat> dst, double o, double h, double l, double c, DateTime t0, DateTime t1,
+			int sec, string nm)
+		{
+			double tol = FcTolK();
+			if (h - Math.Max(o, c) <= tol)
+				dst.Add(new IFlat { p = h, t0 = t0, t1 = t1, sec = sec, nm = nm, top = true });
+			if (Math.Min(o, c) - l <= tol)
+				dst.Add(new IFlat { p = l, t0 = t0, t1 = t1, sec = sec, nm = nm, top = false });
+		}
+
+		// add a flat; a higher time frame flat at the price of an untaken one on the same side replaces it, a
+		// lower or equal one there is not added
+		private void FcAdd(IFlat n)
+		{
+			double tol = FcTolK();
+			bool add = true;
+			for (int i = fcs.Count - 1; i >= 0; i--)
+			{
+				IFlat f = fcs[i];
+				if (f.top == n.top && Math.Abs(f.p - n.p) <= tol)
+				{
+					if (f.sec < n.sec)
+					{
+						FcDrop(f);
+						fcs.RemoveAt(i);
+					}
+					else
+						add = false;
+				}
+			}
+			if (!add)
+				return;
+			n.id = nextId++;
+			DLine(FcTag(n) + "cl", n.t0, n.p, n.t1, n.p, FcColor(n.top, 0), FcStyle, AttW(FcWidth, 0));
+			fcs.Add(n);
+			int cnt = 0;
+			foreach (IFlat f in fcs)
+				if (f.top == n.top)
+					cnt++;
+			if (cnt > FcMax)
+				for (int j = 0; j < fcs.Count; j++)
+					if (fcs[j].top == n.top)
+					{
+						FcDrop(fcs[j]);
+						fcs.RemoveAt(j);
+						break;
+					}
+		}
+
+		// chart bar: the pending HTF flats (closed before this bar), the chart's own flat, then the taken ones
+		private void FcBar(bool inWin)
+		{
+			if (!inWin)
+			{
+				fcPend.Clear();
+				return;
+			}
+			// the chart's own flat first, then m15, h1, h4 (as Pine); OrderBy is stable
+			List<IFlat> now = new List<IFlat>();
+			if (FcSelf)
+				FcFlag(now, Open[0], High[0], Low[0], Close[0], Time[0], Time[0], tfsecs,
+					tfsecs < 3600 ? "m" + (tfsecs / 60) : "h" + (tfsecs / 3600));
+			now.AddRange(fcPend.Where(f => f.t1 < Time[0]).OrderBy(f => f.sec));
+			fcPend.RemoveAll(f => f.t1 < Time[0]);
+			foreach (IFlat f in now)
+				FcAdd(f);
+			for (int i = fcs.Count - 1; i >= 0; i--)
+			{
+				IFlat f = fcs[i];
+				if (f.top ? Hc(0) > f.p : Lc(0) < f.p)
+				{
+					string tg = FcTag(f);
+					Rm(tg + "ml");
+					Rm(tg + "lb");
+					if (FcKeep > 0)
+					{
+						DLine(tg + "cl", f.t0, f.p, Time[0], f.p, FcColor(f.top, 1), FcStyle, AttW(FcWidth, 0));
+						fcTaken.Add(tg + "cl");
+						if (fcTaken.Count > FcKeep)
+						{
+							Rm(fcTaken[0]);
+							fcTaken.RemoveAt(0);
+						}
+					}
+					else
+						Rm(tg + "cl");
+					fcs.RemoveAt(i);
+				}
+			}
+		}
+
+		// last bar: the margin segment (FcBack bars back to the margin labels) and label of each untaken flat
+		private void FcDraw()
+		{
+			DateTime x = TRight(Xoff);
+			DateTime xb = Time[0].AddSeconds(-FcBack * tfsecs);
+			foreach (IFlat f in fcs)
+			{
+				Brush c = FcColor(f.top, 0);
+				string tg = FcTag(f);
+				DLine(tg + "ml", xb, f.p, x, f.p, c, FcStyle, AttW(FcWidth, 0));
+				DText(tg + "lb", (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, x, f.p, c, fFc, 0);
+			}
+		}
+
+		#endregion
+
 		#region Helpers
 
 		private static Brush Rgb(byte r, byte g, byte b, byte a = 255)
@@ -3807,6 +4008,83 @@ namespace NinjaTrader.NinjaScript.Indicators
 		[NinjaScriptProperty]
 		[Display(Name = "label size", GroupName = "Equal Highs / Lows", Order = 813)]
 		public ICTlevelsTextSize EqLabelSize { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "Flat candles", GroupName = "Enable / Filter", Order = 12, Description = "Candles with a flat top (no upper wick, within a tolerance) or a flat bottom, on the chart, m15, h1 and h4 (Flat Candles): price usually comes back to take them. Each one is marked on its candle and at the right margin, labeled Flat with an arrow (down for a flat top), until price takes it.")]
+		public bool DoFlat { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(0.0, double.MaxValue)]
+		[Display(Name = "tolerance (points)", GroupName = "Flat Candles", Order = 851, Description = "A candle has a flat top when its high is at most this above its body (max of open and close), and a flat bottom when its low is at most this below its body. Points, for NQ (see the NQ scaling).")]
+		public double FcTol { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "chart", GroupName = "Flat Candles", Order = 852)]
+		public bool FcSelf { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "m15", GroupName = "Flat Candles", Order = 853)]
+		public bool FcM15 { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "h1", GroupName = "Flat Candles", Order = 854)]
+		public bool FcH1 { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "h4", GroupName = "Flat Candles", Order = 855, Description = "Time frames to look for flat candles in. Those below the chart's are skipped, and so is the chart's own when chart is on. When a flat of a higher time frame is at the price of an untaken one (within the tolerance), the level is shown once, with the higher time frame.")]
+		public bool FcH4 { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(1, 20)]
+		[Display(Name = "untaken per side", GroupName = "Flat Candles", Order = 856)]
+		public int FcMax { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(0, 20)]
+		[Display(Name = "keep taken", GroupName = "Flat Candles", Order = 857, Description = "Taken flats are removed. With N > 0 the last N taken ones stay, as a line from their candle to the bar that took them.")]
+		public int FcKeep { get; set; }
+
+		[NinjaScriptProperty]
+		[XmlIgnore]
+		[Display(Name = "top", GroupName = "Flat Candles", Order = 858)]
+		public Brush FcTopColor { get; set; }
+
+		[Browsable(false)]
+		public string FcTopColorSerializable
+		{
+			get { return Serialize.BrushToString(FcTopColor); }
+			set { FcTopColor = Serialize.StringToBrush(value); }
+		}
+
+		[NinjaScriptProperty]
+		[XmlIgnore]
+		[Display(Name = "bottom", GroupName = "Flat Candles", Order = 859)]
+		public Brush FcBotColor { get; set; }
+
+		[Browsable(false)]
+		public string FcBotColorSerializable
+		{
+			get { return Serialize.BrushToString(FcBotColor); }
+			set { FcBotColor = Serialize.StringToBrush(value); }
+		}
+
+		[NinjaScriptProperty]
+		[Display(Name = "line", GroupName = "Flat Candles", Order = 860)]
+		public DashStyleHelper FcStyle { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(1, 3)]
+		[Display(Name = "line width", GroupName = "Flat Candles", Order = 861)]
+		public int FcWidth { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "label size", GroupName = "Flat Candles", Order = 862)]
+		public ICTlevelsTextSize FcLabelSize { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(0, 50)]
+		[Display(Name = "margin segment: bars back", GroupName = "Flat Candles", Order = 863, Description = "The margin segment starts this many bars before the last bar and ends at the margin labels")]
+		public int FcBack { get; set; }
 
 		[NinjaScriptProperty]
 		[Display(Name = "Show current session name", GroupName = "Macros and Events", Order = 901)]
