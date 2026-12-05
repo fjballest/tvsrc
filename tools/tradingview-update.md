@@ -29,6 +29,7 @@ goes in as a synthetic paste:
 | NWOGs                | NWOGs.txt              |
 | NDOGs                | NDOGs.txt              |
 | RTHOGs               | RTHOGs.txt             |
+| FlatHTF              | FlatHTF.txt            |
 
 ## Templates and layouts
 

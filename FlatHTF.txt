@@ -1,0 +1,104 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at
+// https://mozilla.org/MPL/2.0/
+// © franjballest
+// FlatHTF: flags candles with a flat top or a flat bottom on the chart time frame and on
+// m15, h1 and h4. A candle has a flat top when its high is within the tolerance (price units)
+// of its body top, max(open, close), i.e. no or almost no upper wick, and a flat bottom when
+// its low is within the tolerance of its body bottom, min(open, close).
+// A candle is flagged once it is closed (no repainting): the chart candle at its close, an
+// HTF candle on the first chart bar of the next one (request.security of the previous HTF bar
+// with lookahead, the usual non-repainting form), drawn at the last chart bar of that candle.
+// Labels carry the time frame name; segments mark the flat price over the candle.
+
+//@version=6
+indicator("FlatHTF", overlay = true, max_lines_count = 500, max_labels_count = 500)
+
+const color transparent = #ffffff00
+
+getstyle(string s) =>
+    switch s
+        "dashed" => line.style_dashed
+        "dotted" => line.style_dotted
+        => line.style_solid
+
+getsize(string s) =>
+    switch s
+        "tiny" => size.tiny
+        "small" => size.small
+        "large" => size.large
+        "huge" => size.huge
+        => size.normal
+
+GF = "Flat candles"
+tol = input.float(1.0, "Tolerance (price)", minval = 0, step = 0.25, group = GF,
+     tooltip = "A top (bottom) is flat when high - max(open, close) (min(open, close) - low) is at most this")
+doTop = input.bool(true, "Flat tops", group = GF, inline = "tb")
+doBot = input.bool(true, "Flat bottoms", group = GF, inline = "tb")
+
+GT = "Time frames"
+tfSelf = input.bool(true, "Chart", group = GT, inline = "tf")
+tfM15 = input.bool(true, "m15", group = GT, inline = "tf")
+tfH1 = input.bool(true, "h1", group = GT, inline = "tf")
+tfH4 = input.bool(true, "h4", group = GT, inline = "tf",
+     tooltip = "Time frames lower than the chart's are skipped, and so is the chart's own when Chart is on")
+
+GL = "Labels"
+showLbl = input.bool(true, "Show labels", group = GL, inline = "l1",
+     tooltip = "At the close of the flat candle, with the time frame name and top / bottom")
+lblSize = input.string("small", "size", options = ["tiny", "small", "normal", "large", "huge"],
+     group = GL, inline = "l1")
+lblTop = input.color(color.red, "top", group = GL, inline = "l2")
+lblBot = input.color(color.green, "bottom", group = GL, inline = "l2")
+lblBoth = input.color(color.gray, "both", group = GL, inline = "l2")
+
+GS = "Segments"
+segTop = input.bool(false, "Mark flat tops", group = GS, inline = "s1")
+segBot = input.bool(false, "Mark flat bottoms", group = GS, inline = "s1",
+     tooltip = "A segment at the flat price, from the open to the close of the candle")
+segTopC = input.color(color.red, "top", group = GS, inline = "s2")
+segBotC = input.color(color.green, "bottom", group = GS, inline = "s2")
+segW = input.int(1, "width", minval = 1, maxval = 5, group = GS, inline = "s2")
+segSt = input.string("solid", "", options = ["solid", "dashed", "dotted"], group = GS, inline = "s2")
+segExt = input.int(0, "Extend (chart bars)", minval = 0, group = GS, inline = "s3")
+segRight = input.bool(false, "Extend right", group = GS, inline = "s3")
+
+// m15, h1, h4, D... from a time frame string
+tfName(string tf) =>
+    int s = timeframe.in_seconds(tf)
+    s < 3600 ? "m" + str.tostring(s / 60) : s < 86400 ? "h" + str.tostring(s / 3600) : tf
+
+// flag the candle [o, h, l, c] of time frame name nm, open at time t0, closed at chart bar
+// time t1 (label there, segments from t0 to t1)
+flag(string nm, float o, float h, float l, float c, int t0, int t1) =>
+    bool ft = doTop and h - math.max(o, c) <= tol
+    bool fb = doBot and math.min(o, c) - l <= tol
+    if ft or fb
+        if showLbl
+            string txt = nm + (ft and fb ? " top+bottom" : ft ? " top" : " bottom")
+            color col = ft and fb ? lblBoth : ft ? lblTop : lblBot
+            label.new(t1, c, txt, xloc = xloc.bar_time, style = label.style_label_left,
+                 color = transparent, textcolor = col, size = getsize(lblSize))
+        int x1 = t1 + segExt * timeframe.in_seconds() * 1000
+        extend ex = segRight ? extend.right : extend.none
+        if ft and segTop
+            line.new(t0, h, x1, h, xloc = xloc.bar_time, extend = ex, color = segTopC,
+                 width = segW, style = getstyle(segSt))
+        if fb and segBot
+            line.new(t0, l, x1, l, xloc = xloc.bar_time, extend = ex, color = segBotC,
+                 width = segW, style = getstyle(segSt))
+
+// the HTF candle closed by the previous chart bar, flagged on the first bar of the next one
+doTF(string tf, bool on) =>
+    int sec = timeframe.in_seconds(tf)
+    int csec = timeframe.in_seconds()
+    bool use = on and (sec > csec or (sec == csec and not tfSelf))
+    [o, h, l, c, t] = request.security(syminfo.tickerid, tf,
+         [open[1], high[1], low[1], close[1], time[1]], lookahead = barmerge.lookahead_on)
+    if use and not na(t) and t != t[1] and bar_index > 0
+        flag(tfName(tf), o, h, l, c, t, time[1])
+
+if tfSelf and barstate.isconfirmed
+    flag(tfName(timeframe.period), open, high, low, close, time, time)
+doTF("15", tfM15)
+doTF("60", tfH1)
+doTF("240", tfH4)
