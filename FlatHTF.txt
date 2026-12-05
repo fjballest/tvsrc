@@ -113,6 +113,7 @@ mark(array<label> ls, array<int> ss, bool top, string nm, int sec, float p, int 
         label.set_x(keep, t1)
         label.set_y(keep, p)
         label.set_text(keep, nm)
+    true
 
 // segments being extended: the line, chart bars of extension left (-1, no max) and
 // whether it is a flat top
@@ -151,6 +152,7 @@ seg(bool top, float p, int t0, int t1, color col) =>
         array.shift(segL)
         array.shift(segN)
         array.shift(segT)
+    true
 
 // flag the candle [o, h, l, c] of time frame tf, open at time t0, closed at chart bar
 // time t1 (label there, segments from t0 to t1)
@@ -168,6 +170,7 @@ flag(string tf, float o, float h, float l, float c, int t0, int t1) =>
         seg(true, h, t0, t1, segTopC)
     if fb and segBot
         seg(false, l, t0, t1, segBotC)
+    true
 
 // the HTF candle closed by the previous chart bar, flagged on the first bar of the next one
 doTF(string tf, bool on) =>
@@ -178,6 +181,7 @@ doTF(string tf, bool on) =>
          [open[1], high[1], low[1], close[1], time[1]], lookahead = barmerge.lookahead_on)
     if use and not na(t) and t != t[1] and bar_index > 0
         flag(tf, o, h, l, c, t, time[1])
+    true
 
 // extend the segments drawn on earlier bars
 if array.size(segL) > 0

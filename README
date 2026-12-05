@@ -28,6 +28,13 @@ with git and the next pull conflicts. A Claude working from the
 cloud clone commits and pushes there, then brings the Mac up to
 date through git (pull), not by copying files.
 
+Pine conventions
+================
+
+A function that returns nothing ends with a final line "true", so it
+compiles (the type of a trailing if, or of a call returning void, is
+rejected) and returns that.
+
 Generated files (reminders)
 ===========================
 
