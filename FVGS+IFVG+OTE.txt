@@ -2494,6 +2494,7 @@ if doifvg and not ifvgswings and barstate.isconfirmed
 updKept()
 
 //#cut ote4
+//#cut blk
 // swings as an alternating high / low sequence of the last three pivots, two of a kind merged into
 // the more extreme (pr prices, br bars, ty 1 high / -1 low). True when the sequence changed.
 blkPivot(array<float> pr, array<int> br, array<int> ty, float price, int bar, int kind) =>
@@ -3033,6 +3034,8 @@ if (brkOn or mbOn) and barstate.isconfirmed
     else if not na(ifsconfirm)
         ifvgInherit(swFvg, ifvgBox, 2, ifsdir)
 //#end
+//#end
+//#blk // @@ictblocks-bm@@ ICTblocks: its own breakers and mitigation blocks (tools/ictblocks-bm.txt)
 
 //#end
 // [OTE] signals: IFVG retraced into and matches the OTE band =================

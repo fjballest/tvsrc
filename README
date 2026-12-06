@@ -45,6 +45,10 @@ FVGs (source FVGS+IFVG+OTE.txt, i.e. FVGs+IFVG+OTE5):
 
 	python3 tools/mkfvgderiv.py
 		writes ICTblocks.txt and FVGS+IFVG+OTE4.txt.
+		ICTblocks gets its own breakers and mitigation blocks
+		from tools/ictblocks-bm.txt (in place of the source's
+		//#cut blk region) and the OB mean threshold from
+		tools/ictblocks-ob.txt.
 		Markers in the source: //#cut T ... //#end drops the lines
 		from derivative T (ote4, blk, or sw for both); //#T code
 		keeps "code" only in derivative T.

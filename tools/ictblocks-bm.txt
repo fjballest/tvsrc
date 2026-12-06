@@ -1,0 +1,231 @@
+// [BM] Breakers and mitigation blocks from the market structure (ICTblocks) ================
+// Put in ICTblocks by tools/mkfvgderiv.py from tools/ictblocks-bm.txt, in place of the breakers and
+// mitigation blocks of FVGS+IFVG+OTE.txt (those wait for an FVG on the pullback; these do not).
+// Swing highs / lows are pivots of blkLen bars. Trend up: a close above the last swing high is a
+// break of structure; the up-close candle making that high becomes a bullish mitigation block
+// (support) and the lowest low since that high (the origin of the leg) the protected low. A close
+// below the protected low changes the trend: the down-close candle making that low becomes a
+// bearish breaker (resistance) and the highest high since it the protected high. Trend down is the
+// mirror: closes below the last swing low give bearish mitigation blocks, a close above the
+// protected high a bullish breaker, and so on. Each block is drawn from its candle(s) to the current
+// bar until a candle closes through its far side (it failed: drawn up to there); its fill gets
+// stronger once price comes back into it.
+const int BM_LOOK = 500  // bars searched back for a zone or a leg extreme
+
+type BmBlk
+    int kind            // 0 breaker, 1 mitigation block
+    int dir             // 1 bullish (support), -1 bearish (resistance)
+    float hi            // zone
+    float lo
+    int t               // time of its first candle
+    int t1              // time of its last candle
+    int fb              // bar it formed (the close through the swing)
+    bool live = true    // not closed through yet (nor older than blkAge)
+    bool hit = false    // price came back into the zone
+    box bx = na
+    line ml = na        // mid line, or the segment
+    array<line> fl = na // flagged candles
+
+var array<BmBlk> bmBlks = array.new<BmBlk>()
+float bmPH = ta.pivothigh(high, blkLen, blkLen)
+float bmPL = ta.pivotlow(low, blkLen, blkLen)
+var int bmTrend = 0     // 1 up, -1 down, 0 not known yet
+var float bmSH = na     // last swing high not closed above yet, and its bar
+var int bmSHb = na
+var float bmSL = na     // last swing low not closed below yet
+var int bmSLb = na
+var float bmPLo = na    // protected low (trend up), and its bar
+var int bmPLb = na
+var float bmPHi = na    // protected high (trend down)
+var int bmPHb = na
+
+// highest high (dir 1) / lowest low (dir -1) from bar b0 to bar b1: [price, bar]
+bmExt(int dir, int b0, int b1) =>
+    float p = na
+    int pb = na
+    int k0 = bar_index - b1
+    int k1 = math.min(bar_index - b0, BM_LOOK)
+    if k0 >= 0 and k1 >= k0
+        for k = k0 to k1
+            float v = dir == 1 ? high[k] : low[k]
+            if na(p) or (dir == 1 ? v > p : v < p)
+                p := v
+                pb := bar_index - k
+    [p, pb]
+
+// zone at bar b: the up-close (dir 1) / down-close (dir -1) candle there or among the 3 before it
+// (else that candle), high to low or body; "Whole sequence" adds the same-color candles before it.
+// [hi, lo, time of the first candle, time of the last]
+bmZone(int dir, int b) =>
+    bool body = blkPart == "Body"
+    float zh = na
+    float zl = na
+    int zt = na
+    int zt1 = na
+    int k0 = bar_index - b
+    if k0 >= 0 and k0 + 3 <= BM_LOOK
+        int kz = k0
+        for k = k0 to k0 + 3
+            if (close[k] - open[k]) * dir > 0
+                kz := k
+                break
+        zh := body ? math.max(open[kz], close[kz]) : high[kz]
+        zl := body ? math.min(open[kz], close[kz]) : low[kz]
+        zt := time[kz]
+        zt1 := time[kz]
+        int j = kz + 1
+        if blkMode == "Whole sequence"
+            while j <= BM_LOOK and (close[j] - open[j]) * dir > 0
+                zh := math.max(zh, body ? math.max(open[j], close[j]) : high[j])
+                zl := math.min(zl, body ? math.min(open[j], close[j]) : low[j])
+                zt := time[j]
+                j += 1
+    [zh, zl, zt, zt1]
+
+bmCol(BmBlk b) =>
+    b.kind == 0 ? brkC(b.dir) : mbC(b.dir)
+
+// fill: lighter until price comes back into the zone
+bmFill(BmBlk b) =>
+    blkDraw == "Shadow" ? color.new(color.gray, b.hit ? 80 : 88)
+     : color.new(bmCol(b), blkDraw == "Filled rectangle" ? (b.hit ? 85 : 93) : 100)
+
+bmDraw(BmBlk b) =>
+    bool shd = blkDraw == "Shadow"
+    color c = bmCol(b)
+    string tx = (b.kind == 0 ? "BRK" : "MB") + (b.dir == 1 ? "↑" : "↓")
+    b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
+         border_color = shd or blkSeg ? color.new(color.gray, 100) : c, border_style = blkSty,
+         border_width = shd or blkSeg ? 0 : blkW, bgcolor = bmFill(b),
+         text = tx, text_color = c, text_size = size.small,
+         text_halign = blkLblH, text_valign = blkLblVd(b.dir))
+    if blkCe or blkSeg
+        float y = blkY(b.dir, b.hi, b.lo)
+        color lc = shd and not blkSeg ? color.new(color.gray, 50) : c
+        b.ml := line.new(b.t, y, time, y, xloc = xloc.bar_time, color = lc, style = blkSty,
+             width = blkW)
+    if blkFlag
+        b.fl := array.new<line>()
+        int k = 0
+        while k <= BM_LOOK and time[k] >= b.t
+            if time[k] <= b.t1
+                b.fl.push(line.new(time[k], high[k], time[k], low[k], xloc = xloc.bar_time,
+                     color = c, width = 1))
+                b.fl.push(line.new(time[k], open[k], time[k], close[k], xloc = xloc.bar_time,
+                     color = c, width = 5))
+            k += 1
+    true
+
+bmDel(BmBlk b) =>
+    b.bx.delete()
+    b.ml.delete()
+    if not na(b.fl)
+        for ln in b.fl
+            ln.delete()
+    true
+
+// new block of kind (0 breaker, 1 mitigation block) and direction dir at the swing of bar b; the
+// oldest one of that kind and direction beyond blkKeep is erased
+bmAdd(int kind, int dir, int b) =>
+    if (kind == 0 ? brkOn : mbOn) and not na(b)
+        [zh, zl, zt, zt1] = bmZone(dir, b)
+        bool dup = false
+        for x in bmBlks
+            if x.kind == kind and x.dir == dir and x.t == zt
+                dup := true
+        if not na(zh) and not dup
+            BmBlk nb = BmBlk.new(kind, dir, zh, zl, zt, zt1, bar_index)
+            bmDraw(nb)
+            bmBlks.push(nb)
+            int cnt = 0
+            for x in bmBlks
+                if x.kind == kind and x.dir == dir
+                    cnt += 1
+            if cnt > blkKeep
+                for i = 0 to bmBlks.size() - 1
+                    BmBlk o = bmBlks.get(i)
+                    if o.kind == kind and o.dir == dir
+                        bmDel(o)
+                        bmBlks.remove(i)
+                        break
+    true
+
+if (brkOn or mbOn) and barstate.isconfirmed
+    // the blocks already there: extended to this candle while live; a close through the far side
+    // ends them here
+    if bmBlks.size() > 0
+        for b in bmBlks
+            if b.live
+                b.bx.set_right(time)
+                b.ml.set_x2(time)
+                if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
+                    b.live := false
+                else if blkAge > 0 and bar_index - b.fb >= blkAge
+                    b.live := false
+                else if not b.hit and (b.dir == 1 ? low <= b.hi : high >= b.lo)
+                    b.hit := true
+                    b.bx.set_bgcolor(bmFill(b))
+    // swings (confirmed blkLen bars later). Trend up: the swing high to take is the highest one
+    // since the last break up, and a higher high (also by its wick only) makes the lowest low
+    // between the two highs the protected low. Trend down: the mirror. Else the last swing.
+    if not na(bmPH)
+        int pb = bar_index - blkLen
+        if bmTrend == 1 and not na(bmSH)
+            if bmPH > bmSH
+                [p, lb] = bmExt(-1, bmSHb, pb)
+                if not na(p)
+                    bmPLo := p
+                    bmPLb := lb
+                bmSH := bmPH
+                bmSHb := pb
+        else
+            bmSH := bmPH
+            bmSHb := pb
+    if not na(bmPL)
+        int pb = bar_index - blkLen
+        if bmTrend == -1 and not na(bmSL)
+            if bmPL < bmSL
+                [p, hb] = bmExt(1, bmSLb, pb)
+                if not na(p)
+                    bmPHi := p
+                    bmPHb := hb
+                bmSL := bmPL
+                bmSLb := pb
+        else
+            bmSL := bmPL
+            bmSLb := pb
+    // up: a close above the protected high (trend not up) is a bullish breaker there; else a close
+    // above the swing high continues the trend up (bullish mitigation block), or is ignored inside
+    // a trend down (a lower high taken before the protected high)
+    if bmTrend != 1 and not na(bmPHi) and close > bmPHi
+        bmAdd(0, 1, bmPHb)
+        [p, pb] = bmExt(-1, bmPHb, bar_index - 1)
+        bmPLo := p
+        bmPLb := pb
+        bmTrend := 1
+        bmSH := na
+    else if not na(bmSH) and close > bmSH
+        if bmTrend >= 0
+            bmAdd(1, 1, bmSHb)
+            [p, pb] = bmExt(-1, bmSHb, bar_index - 1)
+            bmPLo := p
+            bmPLb := pb
+            bmTrend := 1
+        bmSH := na
+    // down: the mirror
+    if bmTrend != -1 and not na(bmPLo) and close < bmPLo
+        bmAdd(0, -1, bmPLb)
+        [p, pb] = bmExt(1, bmPLb, bar_index - 1)
+        bmPHi := p
+        bmPHb := pb
+        bmTrend := -1
+        bmSL := na
+    else if not na(bmSL) and close < bmSL
+        if bmTrend <= 0
+            bmAdd(1, -1, bmSLb)
+            [p, pb] = bmExt(1, bmSLb, bar_index - 1)
+            bmPHi := p
+            bmPHb := pb
+            bmTrend := -1
+        bmSL := na
+

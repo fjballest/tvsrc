@@ -2,10 +2,11 @@
 // © franjballest
 // GENERATED from FVGS+IFVG+OTE.txt by tools/mkfvgderiv.py: do not edit, change FVGS+IFVG+OTE.txt and
 // rerun the script.
-// ICTblocks: the breakers, mitigation blocks and Delivery Engine of FVGs+IFVG+OTE5, alone. The FVGs and
-// close-mode IFVGs are computed as in FVGs+IFVG+OTE5 (they decide where the blocks are drawn) but not
-// drawn: use it next to FVGs+IFVG+OTE4. Delivery Engine: displacement filter of those FVGs, colored
-// displacement candles, IFVG confirmation and inversion rules.
+// ICTblocks: breakers and mitigation blocks from the market structure (tools/ictblocks-bm.txt),
+// the Delivery Engine of FVGs+IFVG+OTE5 and an OB mean threshold (tools/ictblocks-ob.txt). The
+// FVGs and close-mode IFVGs are computed as in FVGs+IFVG+OTE5 but not drawn: use it next to
+// FVGs+IFVG+OTE4. Delivery Engine: displacement filter of those FVGs, colored displacement
+// candles, IFVG confirmation and inversion rules.
 
 //@version=6
 indicator("ICTblocks", 
@@ -230,72 +231,76 @@ oteTextCol = attB(color.black)
 
 // Block settings (breakers and mitigation blocks) =========
 G_BLK = "Block settings"
-blkMode = input.string("Last candle", "Zone", options = ["Last candle", "Whole sequence"], group = G_BLK,
-    inline = "zm", tooltip = "Last candle: the last up-close candle making the high (bullish) / down-close "
-    + "candle making the low (bearish). Whole sequence: that candle and the consecutive up-close / down-close "
-    + "candles before it. Full candle / Body: the zone spans the high to the low of its candle(s), or their bodies.")
-blkPart = input.string("Full candle", "", options = ["Full candle", "Body"], group = G_BLK, inline = "zm")
-blkLen = input.int(2, "Swing length / keep", minval = 1, maxval = 20, group = G_BLK, inline = "zl",
-    tooltip = "Pivot length (left and right) of the lows and highs, and blocks kept per kind and direction.")
-blkKeep = input.int(3, "", minval = 1, maxval = 10, group = G_BLK, inline = "zl")
-blkAge = input.int(60, "Max bars to the pullback", minval = 5, maxval = 1000, group = G_BLK,
-    tooltip = "Bars from the zone (its last candle) within which the pullback has to come; later the block is dropped "
-    + "(of no interest at this timeframe, look at a higher one). Once tagged it is extended to each later pullback "
-    + "into it, until a candle closes through its far side (failed; erased if no pullback had worked yet) or no "
-    + "pullback comes for that many bars.")
-blkDraw = input.string("Shadow", "Draw", options = ["Rectangle", "Filled rectangle", "Shadow", "Segment", "CE segment"],
-    group = G_BLK, inline = "zd", tooltip = "Rectangle: border and label, no fill. Filled rectangle: with a "
-    + "semi-transparent fill in the block color. Shadow: a grey transparent rectangle without border. Segment: only "
-    + "the top of the zone (bullish) / its bottom (bearish), with the label; where it goes depends on Full candle / "
-    + "Body. CE segment: the same, at the C.E. (middle) of the zone. Style and width are those of the border, the mid line and the segment. The bold IFVG labels and the "
-    + "B / M labels of the FVGs are set either way.")
-blkSty = getstyle(input.string("dashed", "", options = ["solid", "dashed", "dotted"], group = G_BLK, inline = "zd"))
+blkMode = input.string("Last candle", "Zone", options = ["Last candle", "Whole sequence"],
+    group = G_BLK, inline = "zm", tooltip = "Last candle: the last up-close candle making the "
+    + "high (bullish block) / down-close candle making the low (bearish block), at the swing or "
+    + "among the 3 candles before it. Whole sequence: that candle and the consecutive candles of "
+    + "its color before it. Full candle / Body: the zone spans the high to the low of its "
+    + "candle(s), or their bodies.")
+blkPart = input.string("Full candle", "", options = ["Full candle", "Body"], group = G_BLK,
+    inline = "zm")
+blkLen = input.int(4, "Swing length / keep", minval = 1, maxval = 20, group = G_BLK,
+    inline = "zl", tooltip = "Pivot length (bars left and right) of the swing highs and lows; "
+    + "longer means fewer, bigger swings. Keep: blocks kept per kind and direction (the oldest "
+    + "one is erased).")
+blkKeep = input.int(4, "", minval = 1, maxval = 30, group = G_BLK, inline = "zl")
+blkAge = input.int(0, "Max bars drawn", minval = 0, maxval = 5000, group = G_BLK,
+    tooltip = "A block is extended bar by bar until a candle closes through its far side (it "
+    + "failed). With this above 0, it also stops after that many bars. 0: no limit.")
+blkDraw = input.string("Shadow", "Draw", options = ["Rectangle", "Filled rectangle", "Shadow",
+    "Segment", "CE segment"], group = G_BLK, inline = "zd", tooltip = "Rectangle: border and "
+    + "label, no fill. Filled rectangle: with a semi-transparent fill in the block color. "
+    + "Shadow: a grey transparent rectangle without border. The fill gets stronger once price "
+    + "comes back into the zone. Segment: only the top of the zone (bullish) / its bottom "
+    + "(bearish), with the label; where it goes depends on Full candle / Body. CE segment: the "
+    + "same, at the C.E. (middle) of the zone. Style and width are those of the border, the mid "
+    + "line and the segment.")
+blkSty = getstyle(input.string("dashed", "", options = ["solid", "dashed", "dotted"],
+    group = G_BLK, inline = "zd"))
 blkW = attW(input.int(1, "width", minval = 1, maxval = 4, group = G_BLK, inline = "zd"))
 blkFlag = input.bool(false, "Flag candles", group = G_BLK, inline = "zf",
-    tooltip = "Flag candles: color the block candle(s) (the zone candles) with the block color, once it is "
-    + "tagged at the pullback; removed together with the block. Mid line: draw the C.E. of the rectangle (grey with "
-    + "the shadow; not drawn with the segment).")
+    tooltip = "Flag candles: color the block candle(s) (the zone candles) with the block "
+    + "color; removed together with the block. Mid line: draw the C.E. of the rectangle (grey "
+    + "with the shadow; not drawn with the segment).")
 blkCe = input.bool(true, "Mid line (C.E.)", group = G_BLK, inline = "zf")
-blkLbl = input.string("right", "Label", options = ["right", "left", "center", "top left", "top right"], group = G_BLK,
-    tooltip = "Where the B↑ / B↓ / M↑ / M↓ label goes in the rectangle: centered vertically on its right / left "
-    + "side, in the middle, or at a top corner. With a segment it sits on the segment, on that side.")
+blkLbl = input.string("right", "Label", options = ["right", "left", "center", "top left",
+    "top right"], group = G_BLK, tooltip = "Where the BRK↑ / BRK↓ / MB↑ / MB↓ label goes in "
+    + "the rectangle: centered vertically on its right / left side, in the middle, or at a top "
+    + "corner. With a segment it sits on the segment, on that side.")
 blkCeSeg = blkDraw == "CE segment"
 blkSeg = blkDraw == "Segment" or blkCeSeg
-blkLblH = blkLbl == "left" or blkLbl == "top left" ? text.align_left : blkLbl == "center" ? text.align_center : text.align_right
+blkLblH = blkLbl == "left" or blkLbl == "top left" ? text.align_left
+     : blkLbl == "center" ? text.align_center : text.align_right
 blkLblV = blkLbl == "top left" or blkLbl == "top right" ? text.align_top : text.align_center
-// segment: the label goes on the segment (top of a bullish zone, bottom of a bearish one, middle for the CE segment)
-blkLblVd(int d) => blkCeSeg ? text.align_center : blkSeg ? (d == 1 ? text.align_top : text.align_bottom) : blkLblV
+// segment: the label goes on the segment (top of a bullish zone, bottom of a bearish one,
+// middle for the CE segment)
+blkLblVd(int d) =>
+    blkCeSeg ? text.align_center : blkSeg ? (d == 1 ? text.align_top : text.align_bottom) : blkLblV
 // level of the mid line, or of the segment
 blkY(int d, float hi, float lo) => blkSeg and not blkCeSeg ? (d == 1 ? hi : lo) : (hi + lo) / 2
 
 // Breakers =========
 G_BRK = "Breakers"
-brkOn = input.bool(true, "Breakers", group = G_BRK,
-    tooltip = "Bullish breaker: a low, a high and a lower low (the second low raids the first); after a close above "
-    + "that high, price pulls back to the zone (long). Bearish breaker: a high, a low and a higher high; after a "
-    + "close below that low, price pulls "
-    + "back to it (short). Before the pullback, price has to make a swing high above the zone (bullish) / a "
-    + "swing low below it (bearish), with the swing length below. When, on the pullback, a live bullish FVG or confirmed IFVG+ (long) or bearish FVG "
-    + "or IFVG- (short) overlaps the zone, the breaker is drawn as a dashed rectangle with its mid line, from "
-    + "its candle(s) to that pullback. The label of an overlapping IFVG+ / IFVG- turns bold and an "
-    + "overlapping unlabeled, unmitigated bullish / bearish FVG gets B↑ / B↓. Each later pullback extends the "
-    + "rectangle; it fails when a candle closes below the breaker low (bullish) / above its high (bearish), and "
-    + "is erased then if no pullback had worked yet.")
+brkOn = input.bool(true, "Breakers", group = G_BRK, inline = "bc",
+    tooltip = "Market structure from the swings. Trend up: the lowest low since the last swing "
+    + "high taken (the origin of that leg) is the protected low. A close below it turns the "
+    + "trend down and the down-close candle making that low becomes a bearish breaker "
+    + "(resistance, BRK↓). Trend down: the highest high since the last swing low taken is the "
+    + "protected high; a close above it turns the trend up, and the up-close candle making "
+    + "that high becomes a bullish breaker (support, BRK↑).")
 brkCol = attB(input.color(color.orange, "↑", group = G_BRK, inline = "bc"))
 brkColDn = attB(input.color(color.fuchsia, "↓", group = G_BRK, inline = "bc"))
 brkC(int d) => d == 1 ? brkCol : brkColDn  // color of a bullish / bearish block
 
 // Mitigation blocks =========
 G_MB = "Mitigation blocks"
-mbOn = input.bool(true, "Mitigation blocks", group = G_MB,
-    tooltip = "Bullish mitigation block: a low, a high and a higher low; after a close above that high, price "
-    + "pulls back to the zone (long). Bearish: a high, a low and a lower high; after a "
-    + "close below that low, price pulls back to the zone (short). As for breakers, price has to make a swing beyond the "
-    + "zone before the pullback. When, on the pullback, a live bullish FVG or confirmed IFVG+ (long) or bearish "
-    + "FVG or IFVG- (short) overlaps the zone, the block is drawn as a rectangle with its mid line, the label of "
-    + "the IFVG turns bold with an up (IFVG+) / down (IFVG-) arrow, and an overlapping unlabeled, unmitigated "
-    + "FVG gets M↑ / M↓ (BM↑ / BM↓ when a breaker tagged it too). Each later pullback extends the rectangle; it fails "
-    + "when a candle closes beyond the far side of the zone, and is erased then if no pullback had worked yet.")
+mbOn = input.bool(true, "Mitigation blocks", group = G_MB, inline = "mc",
+    tooltip = "While the trend is up, each close above the last swing high (a higher high) "
+    + "makes the up-close candle making that high a bullish mitigation block (support, MB↑). "
+    + "While it is down, each close below the last swing low makes the down-close candle "
+    + "making that low a bearish one (resistance, MB↓). A swing taken against the trend before "
+    + "the protected level gives none. Breakers and mitigation blocks of both directions stay "
+    + "drawn until they fail, so in a range both kinds can be live.")
 mbCol = attB(input.color(color.orange, "↑", group = G_MB, inline = "mc"))
 mbColDn = attB(input.color(color.fuchsia, "↓", group = G_MB, inline = "mc"))
 mbC(int d) => d == 1 ? mbCol : mbColDn  // color of a bullish / bearish block
@@ -309,36 +314,8 @@ deInv = input.bool(false, "Inversion rules, max inversions", group = G_IFVG, inl
         "...) up to the max; the next close through invalidates it. Only the first inversion is tracked for OTE.")
 deMaxInv = input.int(1, "", minval = 1, maxval = 10, group = G_IFVG, inline = "di")
 
-// breakers and mitigation blocks share the block settings
-brkMode = blkMode
-brkPart = blkPart
-brkLen = blkLen
-brkKeep = blkKeep
-brkAge = blkAge
-brkBox = true
-brkShd = blkDraw == "Shadow"
-brkNoFill = blkDraw != "Filled rectangle"
-brkSty = blkSty
-brkW = blkW
-brkFlag = blkFlag
-brkCe = blkCe and not blkSeg
-brkLblH = blkLblH
-mbMode = blkMode
-mbPart = blkPart
-mbLen = blkLen
-mbKeep = blkKeep
-mbAge = blkAge
-mbBox = true
-mbShd = blkDraw == "Shadow"
-mbNoFill = blkDraw != "Filled rectangle"
-mbSty = blkSty
-mbW = blkW
-mbFlag = blkFlag
-mbCe = blkCe and not blkSeg
-mbLblH = blkLblH
-
 // Delivery Engine (from Nuno's Delivery Engine V20) =========
-G_DE = "Delivery Engine (Nuno): FVGs / IFVGs used"
+G_DE = "Delivery Engine (Nuno): FVGs / IFVGs (not drawn)"
 
 deDisp = input.bool(false, "Displacement FVGs only", group = G_DE, inline = "dd",
     tooltip = "Only FVGs whose middle candle is a displacement candle: its range is larger than 'strength' times "+
@@ -1966,526 +1943,236 @@ if doifvg and not ifvgswings and barstate.isconfirmed
     ifoPurge(bullOld, 1)
 updKept()
 
-// swings as an alternating high / low sequence of the last three pivots, two of a kind merged into
-// the more extreme (pr prices, br bars, ty 1 high / -1 low). True when the sequence changed.
-blkPivot(array<float> pr, array<int> br, array<int> ty, float price, int bar, int kind) =>
-    bool changed = false
-    int n = ty.size()
-    if n > 0 and ty.get(n - 1) == kind
-        if kind == 1 ? price > pr.get(n - 1) : price < pr.get(n - 1)
-            pr.set(n - 1, price)
-            br.set(n - 1, bar)
-            changed := true
-    else
-        pr.push(price)
-        br.push(bar)
-        ty.push(kind)
-        changed := true
-        while ty.size() > 3
-            pr.shift()
-            br.shift()
-            ty.shift()
-    changed
+// [BM] Breakers and mitigation blocks from the market structure (ICTblocks) ================
+// Put in ICTblocks by tools/mkfvgderiv.py from tools/ictblocks-bm.txt, in place of the breakers and
+// mitigation blocks of FVGS+IFVG+OTE.txt (those wait for an FVG on the pullback; these do not).
+// Swing highs / lows are pivots of blkLen bars. Trend up: a close above the last swing high is a
+// break of structure; the up-close candle making that high becomes a bullish mitigation block
+// (support) and the lowest low since that high (the origin of the leg) the protected low. A close
+// below the protected low changes the trend: the down-close candle making that low becomes a
+// bearish breaker (resistance) and the highest high since it the protected high. Trend down is the
+// mirror: closes below the last swing low give bearish mitigation blocks, a close above the
+// protected high a bullish breaker, and so on. Each block is drawn from its candle(s) to the current
+// bar until a candle closes through its far side (it failed: drawn up to there); its fill gets
+// stronger once price comes back into it.
+const int BM_LOOK = 500  // bars searched back for a zone or a leg extreme
 
-// block zone at the swing k0 bars back: the up-close (dir 1) / down-close (dir -1) candle there or among
-// the 3 before it, high to low or its body (brkPart / mbPart: breakers full candle, mitigation blocks body by default), plus the consecutive ones before it in
-// "Whole sequence" mode
-blkZone(int dir, int k0, bool body, bool whole) =>
+type BmBlk
+    int kind            // 0 breaker, 1 mitigation block
+    int dir             // 1 bullish (support), -1 bearish (resistance)
+    float hi            // zone
+    float lo
+    int t               // time of its first candle
+    int t1              // time of its last candle
+    int fb              // bar it formed (the close through the swing)
+    bool live = true    // not closed through yet (nor older than blkAge)
+    bool hit = false    // price came back into the zone
+    box bx = na
+    line ml = na        // mid line, or the segment
+    array<line> fl = na // flagged candles
+
+var array<BmBlk> bmBlks = array.new<BmBlk>()
+float bmPH = ta.pivothigh(high, blkLen, blkLen)
+float bmPL = ta.pivotlow(low, blkLen, blkLen)
+var int bmTrend = 0     // 1 up, -1 down, 0 not known yet
+var float bmSH = na     // last swing high not closed above yet, and its bar
+var int bmSHb = na
+var float bmSL = na     // last swing low not closed below yet
+var int bmSLb = na
+var float bmPLo = na    // protected low (trend up), and its bar
+var int bmPLb = na
+var float bmPHi = na    // protected high (trend down)
+var int bmPHb = na
+
+// highest high (dir 1) / lowest low (dir -1) from bar b0 to bar b1: [price, bar]
+bmExt(int dir, int b0, int b1) =>
+    float p = na
+    int pb = na
+    int k0 = bar_index - b1
+    int k1 = math.min(bar_index - b0, BM_LOOK)
+    if k0 >= 0 and k1 >= k0
+        for k = k0 to k1
+            float v = dir == 1 ? high[k] : low[k]
+            if na(p) or (dir == 1 ? v > p : v < p)
+                p := v
+                pb := bar_index - k
+    [p, pb]
+
+// zone at bar b: the up-close (dir 1) / down-close (dir -1) candle there or among the 3 before it
+// (else that candle), high to low or body; "Whole sequence" adds the same-color candles before it.
+// [hi, lo, time of the first candle, time of the last]
+bmZone(int dir, int b) =>
+    bool body = blkPart == "Body"
     float zh = na
     float zl = na
     int zt = na
     int zt1 = na
-    if k0 + 3 <= 300
-        int k = k0
-        while k <= k0 + 3 and na(zt)
+    int k0 = bar_index - b
+    if k0 >= 0 and k0 + 3 <= BM_LOOK
+        int kz = k0
+        for k = k0 to k0 + 3
             if (close[k] - open[k]) * dir > 0
-                zh := body ? math.max(open[k], close[k]) : high[k]
-                zl := body ? math.min(open[k], close[k]) : low[k]
-                zt := time[k]
-                zt1 := time[k]
-            k += 1
-        if not na(zt) and whole
-            while k <= 300 and (close[k] - open[k]) * dir > 0
-                zh := math.max(zh, body ? math.max(open[k], close[k]) : high[k])
-                zl := math.min(zl, body ? math.min(open[k], close[k]) : low[k])
-                zt := time[k]
-                k += 1
+                kz := k
+                break
+        zh := body ? math.max(open[kz], close[kz]) : high[kz]
+        zl := body ? math.min(open[kz], close[kz]) : low[kz]
+        zt := time[kz]
+        zt1 := time[kz]
+        int j = kz + 1
+        if blkMode == "Whole sequence"
+            while j <= BM_LOOK and (close[j] - open[j]) * dir > 0
+                zh := math.max(zh, body ? math.max(open[j], close[j]) : high[j])
+                zl := math.min(zl, body ? math.min(open[j], close[j]) : low[j])
+                zt := time[j]
+                j += 1
     [zh, zl, zt, zt1]
 
+bmCol(BmBlk b) =>
+    b.kind == 0 ? brkC(b.dir) : mbC(b.dir)
 
-// [BRK] Breakers =================================================
-type Breaker
-    int dir         // 1 bullish (long after the pullback), -1 bearish
-    float hi        // zone
-    float lo
-    int t           // time of the first candle of the zone
-    bool broken = false
-    int bkBar = na  // bar of the close beyond the zone
-    bool swung = false  // a swing beyond the zone formed after the break (needed for the pullback)
-    bool tagged = false // first pullback with a matching FVG / IFVG seen
-    box bx = na     // drawn at that pullback (when the rectangle is on)
-    line ml = na    // mid line
-    int t1 = na     // time of the last candle of the zone
-    int zb = na     // bar of the last candle of the zone (age)
-    int pb = na     // bar of the last pullback into the zone (age once tagged)
-    bool won = false // price left the zone in its direction after a pullback
-    array<line> fl = na // flagged candles (wick and body lines)
+// fill: lighter until price comes back into the zone
+bmFill(BmBlk b) =>
+    blkDraw == "Shadow" ? color.new(color.gray, b.hit ? 80 : 88)
+     : color.new(bmCol(b), blkDraw == "Filled rectangle" ? (b.hit ? 85 : 93) : 100)
 
-var array<Breaker> brks = array.new<Breaker>()
-float bPH = ta.pivothigh(high, brkLen, brkLen)
-float bPL = ta.pivotlow(low, brkLen, brkLen)
-var array<float> bSqP = array.new<float>()  // swing sequence (ICTblocks)
-var array<int> bSqB = array.new<int>()
-var array<int> bSqT = array.new<int>()
-var float bUpLvl = na  // swing high waiting for a close above it (bullish), its bar, the last one used
-var int bUpBar = na
-var int bUpDone = na
-var float bDnLvl = na  // swing low waiting for a close below it (bearish)
-var int bDnBar = na
-var int bDnDone = na
-
-// ICTblocks: the breaker is drawn from its break on, lighter, growing while it waits for the pullback;
-// erased when it is dropped before the pullback (failed, too old or one too many)
-brkWait(Breaker b) =>
-    if brkBox or brkShd
-        b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
-            border_color = brkShd or blkSeg ? color.new(color.gray, 100) : brkC(b.dir), border_style = brkSty,
-            border_width = brkShd or blkSeg ? 0 : brkW, bgcolor = color.new(brkShd ? color.gray : brkC(b.dir), brkShd ? 88 : (brkNoFill ? 100 : 93)),
-            text = b.dir == 1 ? "B↑" : "B↓", text_color = brkC(b.dir), text_size = size.small,
-            text_halign = brkLblH, text_valign = blkLblVd(b.dir))
-        b.ml := brkCe or blkSeg ? line.new(b.t, blkY(b.dir, b.hi, b.lo), time, blkY(b.dir, b.hi, b.lo), xloc = xloc.bar_time, color = brkShd ? color.new(color.gray, 50) : brkC(b.dir),
-            style = brkSty, width = brkW) : na
-    true
-brkDrop(Breaker b) =>
-    if not b.tagged and not na(b.bx)
-        b.bx.delete()
-        b.ml.delete()
+bmDraw(BmBlk b) =>
+    bool shd = blkDraw == "Shadow"
+    color c = bmCol(b)
+    string tx = (b.kind == 0 ? "BRK" : "MB") + (b.dir == 1 ? "↑" : "↓")
+    b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
+         border_color = shd or blkSeg ? color.new(color.gray, 100) : c, border_style = blkSty,
+         border_width = shd or blkSeg ? 0 : blkW, bgcolor = bmFill(b),
+         text = tx, text_color = c, text_size = size.small,
+         text_halign = blkLblH, text_valign = blkLblVd(b.dir))
+    if blkCe or blkSeg
+        float y = blkY(b.dir, b.hi, b.lo)
+        color lc = shd and not blkSeg ? color.new(color.gray, 50) : c
+        b.ml := line.new(b.t, y, time, y, xloc = xloc.bar_time, color = lc, style = blkSty,
+             width = blkW)
+    if blkFlag
+        b.fl := array.new<line>()
+        int k = 0
+        while k <= BM_LOOK and time[k] >= b.t
+            if time[k] <= b.t1
+                b.fl.push(line.new(time[k], high[k], time[k], low[k], xloc = xloc.bar_time,
+                     color = c, width = 1))
+                b.fl.push(line.new(time[k], open[k], time[k], close[k], xloc = xloc.bar_time,
+                     color = c, width = 5))
+            k += 1
     true
 
-brkAdd(int dir, float zh, float zl, int zt, int zt1) =>
-    int zk = 0
-    while zk < 300 and time[zk] > zt1
-        zk += 1
-    brks.push(Breaker.new(dir, zh, zl, zt, t1 = zt1, zb = bar_index - zk))
-    int cnt = 0
-    for b in brks
-        if b.dir == dir
-            cnt += 1
-    if cnt > brkKeep
-        for i = 0 to brks.size() - 1
-            if brks.get(i).dir == dir
-                brkDrop(brks.remove(i))
-                break
+bmDel(BmBlk b) =>
+    b.bx.delete()
+    b.ml.delete()
+    if not na(b.fl)
+        for ln in b.fl
+            ln.delete()
     true
 
-// FVG shown as the box of a confirmed IFVG (close mode or swing mode), with its IFVG label
-sameF(FVG f, FVG g) =>
-    FVG h = na(g) ? g : (na(g.dup) ? g : g.dup)
-    not na(h) and h.start == f.start and h.hi == f.hi and h.lo == f.lo and h.islong == f.islong
-
-confIfvg(FVG f) =>
-    (not na(bullconfirm) and sameF(f, bullifvg)) or (not na(bearconfirm) and sameF(f, bearifvg))
-
-// breaker b drawn up to this candle when FVG / IFVG f overlaps it on the pullback (once); ib: the IFVG box
-// when f is the confirmed IFVG (its label turns bold), else na (a plain unlabeled FVG gets B↑ / B↓)
-brkTag(FVG f, Breaker b, box ib) =>
-    if not na(f) and f.hi >= b.lo and f.lo <= b.hi
-        f.brk := true
-        f.brkD := b.dir
-        bumpTags()
-        if not na(ib)
-            ib.set_text_formatting(text.format_bold)
-        else
-            // the label direction is kept for when the box shows the plain FVG label (also after it was an
-            // IFVG candidate); an unconfirmed IFVG candidate box shows it too
-            f.lblD := b.dir
-            if na(f.end) and (not f.kept or (f.cand and not confIfvg(f))) and not (f.aplus and lblAp) and not na(f.rect)
-                f.rect.set_text(fvgLbl(f))
-                f.rect.set_text_size(ifvgtsz)
-                f.rect.set_text_halign(ifvgha)
-                f.rect.set_text_valign(ifvgva)
-        float mid = (b.hi + b.lo) / 2
-        if not b.tagged
-            b.tagged := true
-            b.pb := bar_index
-            if brkFlag
-                b.fl := array.new<line>()
-                int kk = 0
-                while kk <= 300 and time[kk] >= b.t
-                    if time[kk] <= b.t1
-                        b.fl.push(line.new(time[kk], high[kk], time[kk], low[kk], xloc = xloc.bar_time,
-                             color = brkC(b.dir), width = 1))
-                        b.fl.push(line.new(time[kk], open[kk], time[kk], close[kk], xloc = xloc.bar_time,
-                             color = brkC(b.dir), width = 5))
-                    kk += 1
-            if not na(b.bx)  // drawn at the break: ends at the pullback, full fill
-                b.bx.set_right(time)
-                b.bx.set_bgcolor(color.new(brkShd ? color.gray : brkC(b.dir), brkShd ? 80 : (brkNoFill ? 100 : 85)))
-                b.ml.set_x2(time)
-            else if brkBox or brkShd
-                b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
-                    border_color = brkShd or blkSeg ? color.new(color.gray, 100) : brkC(b.dir), border_style = brkSty,
-                    border_width = brkShd or blkSeg ? 0 : brkW, bgcolor = color.new(brkShd ? color.gray : brkC(b.dir), brkShd ? 80 : (brkNoFill ? 100 : 85)),
-                    text = b.dir == 1 ? "B↑" : "B↓", text_color = brkC(b.dir), text_size = size.small,
-                    text_halign = brkLblH, text_valign = blkLblVd(b.dir))
-                b.ml := brkCe or blkSeg ? line.new(b.t, blkY(b.dir, b.hi, b.lo), time, blkY(b.dir, b.hi, b.lo), xloc = xloc.bar_time, color = brkShd ? color.new(color.gray, 50) : brkC(b.dir), style = brkSty,
-                    width = brkW) : na
-    true
-
-if brkOn and barstate.isconfirmed
-    // bearish: high, low, higher high (the second high raids the first); armed on the low between them
-    if not na(bPH) and blkPivot(bSqP, bSqB, bSqT, bPH, bar_index - brkLen, 1)
-        if bSqT.size() == 3 and bSqT.get(0) == 1 and bSqB.get(1) != nz(bDnDone, -1)
-            bDnLvl := bSqP.get(2) > bSqP.get(0) ? bSqP.get(1) : na
-            bDnBar := bSqB.get(1)
-    // bullish: low, high, lower low (the second low raids the first); armed on the high between them
-    if not na(bPL) and blkPivot(bSqP, bSqB, bSqT, bPL, bar_index - brkLen, -1)
-        if bSqT.size() == 3 and bSqT.get(0) == -1 and bSqB.get(1) != nz(bUpDone, -1)
-            bUpLvl := bSqP.get(2) < bSqP.get(0) ? bSqP.get(1) : na
-            bUpBar := bSqB.get(1)
-    if not na(bDnLvl) and bar_index - bDnBar > brkAge
-        bDnLvl := na
-    if not na(bUpLvl) and bar_index - bUpBar > brkAge
-        bUpLvl := na
-    // the block forms on the close through that swing; it is drawn from then on
-    if not na(bDnLvl) and close < bDnLvl
-        [zh, zl, zt, zt1] = blkZone(-1, bar_index - bDnBar, brkPart == "Body", brkMode == "Whole sequence")
-        if not na(zt)
-            brkAdd(-1, zh, zl, zt, zt1)
-            Breaker nb = brks.last()
-            nb.broken := true
-            nb.bkBar := bar_index
-            brkWait(nb)
-        bDnDone := bDnBar
-        bDnLvl := na
-    if not na(bUpLvl) and close > bUpLvl
-        [zh, zl, zt, zt1] = blkZone(1, bar_index - bUpBar, brkPart == "Body", brkMode == "Whole sequence")
-        if not na(zt)
-            brkAdd(1, zh, zl, zt, zt1)
-            Breaker nb = brks.last()
-            nb.broken := true
-            nb.bkBar := bar_index
-            brkWait(nb)
-        bUpDone := bUpBar
-        bUpLvl := na
-    if brks.size() > 0
-        for i = brks.size() - 1 to 0
-            Breaker b = brks.get(i)
-            if not b.tagged and not na(b.bx)
-                b.bx.set_right(time)
-                b.ml.set_x2(time)
-            if b.tagged
-                // drawn: each pullback into the zone extends it (also a later one, after price left it in its
-                // direction); it fails on a close through its far side (erased if no pullback worked yet) and
-                // ends when no pullback came for the age limit
-                if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                    if not b.won
-                        if not na(b.bx)
-                            b.bx.delete()
-                            b.ml.delete()
-                        if not na(b.fl)
-                            for ln in b.fl
-                                ln.delete()
-                    brks.remove(i)
-                else if bar_index - b.pb > brkAge
-                    brks.remove(i)
-                else
-                    if (b.dir == 1 and low <= b.hi) or (b.dir == -1 and high >= b.lo)
-                        b.pb := bar_index
-                        if not na(b.bx)
-                            b.bx.set_right(time)
-                            b.ml.set_x2(time)
-                    if (b.dir == 1 and close > b.hi) or (b.dir == -1 and close < b.lo)
-                        b.won := true
-            else if bar_index - b.zb > brkAge
-                brkDrop(brks.remove(i))  // no pullback in time: of no interest at this timeframe
-            else if not b.broken
-                if (b.dir == 1 and close > b.hi) or (b.dir == -1 and close < b.lo)
-                    b.broken := true
-                    b.bkBar := bar_index
-                    brkWait(b)
-            else if not b.swung
-                // after the break: wait for a swing high above the zone (bullish) / low below it (bearish)
-                if b.dir == 1 and not na(bPH) and bar_index - brkLen >= b.bkBar and bPH > b.hi
-                    b.swung := true
-                else if b.dir == -1 and not na(bPL) and bar_index - brkLen >= b.bkBar and bPL < b.lo
-                    b.swung := true
-                else if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                    brkDrop(brks.remove(i))  // closed through the other side before the swing: invalidated
-            else if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                brkDrop(brks.remove(i))  // closed through the other side: invalidated
-            else if (b.dir == 1 and low <= b.hi) or (b.dir == -1 and high >= b.lo)
-                // pullback into the zone: tag the FVGs / IFVGs of the trade direction that overlap it
-                array<FVG> fs0 = b.dir == 1 ? lfvgs : sfvgs
-                for f in fs0
-                    if na(f.end)
-                        brkTag(f, b, na)
-                if b.dir == 1
-                    if not ifvgswings and not na(bullconfirm)
-                        brkTag(bullifvg, b, ifvgBox)
-                else
-                    if not ifvgswings and not na(bearconfirm)
-                        brkTag(bearifvg, b, ifvgBoxb)
-                if b.tagged and ((b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi))
-                    if not na(b.bx)
-                        b.bx.delete()
-                        b.ml.delete()
-                    if not na(b.fl)
-                        for ln in b.fl
-                            ln.delete()
-                    brks.remove(i)
-
-// [MB] Mitigation blocks =============================================
-type MBlock
-    int dir         // 1 bullish (long after the pullback), -1 bearish
-    float hi        // zone
-    float lo
-    int t           // time of the first candle of the zone
-    bool broken = false
-    int bkBar = na  // bar of the close beyond the zone
-    bool swung = false  // a swing beyond the zone formed after the break (needed for the pullback)
-    bool tagged = false // first pullback with a matching FVG / IFVG seen
-    box bx = na     // drawn at that pullback (when the rectangle is on)
-    line ml = na    // mid line
-    int t1 = na     // time of the last candle of the zone
-    int zb = na     // bar of the last candle of the zone (age)
-    int pb = na     // bar of the last pullback into the zone (age once tagged)
-    bool won = false // price left the zone in its direction after a pullback
-    array<line> fl = na // flagged candles (wick and body lines)
-
-var array<MBlock> mbs = array.new<MBlock>()
-float mPH = ta.pivothigh(high, mbLen, mbLen)
-float mPL = ta.pivotlow(low, mbLen, mbLen)
-var array<float> mSqP = array.new<float>()  // swing sequence (ICTblocks)
-var array<int> mSqB = array.new<int>()
-var array<int> mSqT = array.new<int>()
-var float mUpLvl = na  // swing high waiting for a close above it (bullish), its bar, the last one used
-var int mUpBar = na
-var int mUpDone = na
-var float mDnLvl = na  // swing low waiting for a close below it (bearish)
-var int mDnBar = na
-var int mDnDone = na
-
-// ICTblocks: the mitigation block is drawn from its break on, lighter, growing while it waits for the pullback;
-// erased when it is dropped before the pullback (failed, too old or one too many)
-mbWait(MBlock b) =>
-    if mbBox or mbShd
-        b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
-            border_color = mbShd or blkSeg ? color.new(color.gray, 100) : mbC(b.dir), border_style = mbSty,
-            border_width = mbShd or blkSeg ? 0 : mbW, bgcolor = color.new(mbShd ? color.gray : mbC(b.dir), mbShd ? 88 : (mbNoFill ? 100 : 93)),
-            text = b.dir == 1 ? "M↑" : "M↓", text_color = mbC(b.dir), text_size = size.small,
-            text_halign = mbLblH, text_valign = blkLblVd(b.dir))
-        b.ml := mbCe or blkSeg ? line.new(b.t, blkY(b.dir, b.hi, b.lo), time, blkY(b.dir, b.hi, b.lo), xloc = xloc.bar_time, color = mbShd ? color.new(color.gray, 50) : mbC(b.dir),
-            style = mbSty, width = mbW) : na
-    true
-mbDrop(MBlock b) =>
-    if not b.tagged and not na(b.bx)
-        b.bx.delete()
-        b.ml.delete()
-    true
-
-mbAdd(int dir, float zh, float zl, int zt, int zt1) =>
-    int zk = 0
-    while zk < 300 and time[zk] > zt1
-        zk += 1
-    mbs.push(MBlock.new(dir, zh, zl, zt, t1 = zt1, zb = bar_index - zk))
-    int cnt = 0
-    for b in mbs
-        if b.dir == dir
-            cnt += 1
-    if cnt > mbKeep
-        for i = 0 to mbs.size() - 1
-            if mbs.get(i).dir == dir
-                mbDrop(mbs.remove(i))
-                break
-    true
-
-// mitigation block b drawn up to this candle when FVG / IFVG f overlaps it on the pullback (once); ib: the IFVG
-// box when f is the confirmed IFVG (its label turns bold, with the arrow; which: 1 bull, -1 bear, 2 swing IFVG),
-// else na (a plain unlabeled FVG gets M↑ / M↓)
-// text of the IFVG label (which: 1 bull, -1 bear, 2 swing IFVG) with the mitigation block arrow mbd
-mbTxt(int which, int mbd) =>
-    which == 1 ? ifvgTxt(1, deInv ? bullInv : 1, useOTE and gBull.flagged, gBull.tags, bullAp, mbd)
-     : ifvgTxt(-1, deInv ? bearInv : 1, useOTE and gBear.flagged, gBear.tags, bearAp, mbd)
-
-mbTag(FVG f, MBlock b, box ib, int which) =>
-    if not na(f) and f.hi >= b.lo and f.lo <= b.hi
-        if not na(ib)
-            if f.mbD != b.dir
-                f.mbD := b.dir
-                bumpTags()
-                ib.set_text(mbTxt(which, f.mbD))
-            ib.set_text_formatting(text.format_bold)
-        else
-            f.mbD := b.dir
-            bumpTags()
-            f.lblD := b.dir
-            if na(f.end) and (not f.kept or (f.cand and not confIfvg(f))) and not (f.aplus and lblAp) and not na(f.rect)
-                f.rect.set_text(fvgLbl(f))
-                f.rect.set_text_size(ifvgtsz)
-                f.rect.set_text_halign(ifvgha)
-                f.rect.set_text_valign(ifvgva)
-        float mid = (b.hi + b.lo) / 2
-        if not b.tagged
-            b.tagged := true
-            b.pb := bar_index
-            if mbFlag
-                b.fl := array.new<line>()
-                int kk = 0
-                while kk <= 300 and time[kk] >= b.t
-                    if time[kk] <= b.t1
-                        b.fl.push(line.new(time[kk], high[kk], time[kk], low[kk], xloc = xloc.bar_time,
-                             color = mbC(b.dir), width = 1))
-                        b.fl.push(line.new(time[kk], open[kk], time[kk], close[kk], xloc = xloc.bar_time,
-                             color = mbC(b.dir), width = 5))
-                    kk += 1
-            if not na(b.bx)  // drawn at the break: ends at the pullback, full fill
-                b.bx.set_right(time)
-                b.bx.set_bgcolor(color.new(mbShd ? color.gray : mbC(b.dir), mbShd ? 80 : (mbNoFill ? 100 : 85)))
-                b.ml.set_x2(time)
-            else if mbBox or mbShd
-                b.bx := box.new(b.t, b.hi, time, b.lo, xloc = xloc.bar_time,
-                    border_color = mbShd or blkSeg ? color.new(color.gray, 100) : mbC(b.dir), border_style = mbSty,
-                    border_width = mbShd or blkSeg ? 0 : mbW, bgcolor = color.new(mbShd ? color.gray : mbC(b.dir), mbShd ? 80 : (mbNoFill ? 100 : 85)),
-                    text = b.dir == 1 ? "M↑" : "M↓", text_color = mbC(b.dir), text_size = size.small,
-                    text_halign = mbLblH, text_valign = blkLblVd(b.dir))
-                b.ml := mbCe or blkSeg ? line.new(b.t, blkY(b.dir, b.hi, b.lo), time, blkY(b.dir, b.hi, b.lo), xloc = xloc.bar_time, color = mbShd ? color.new(color.gray, 50) : mbC(b.dir), style = mbSty,
-                    width = mbW) : na
-    true
-
-if mbOn and barstate.isconfirmed
-    // bearish: high, low, lower high (the second high fails to reach the first); armed on the low between them
-    if not na(mPH) and blkPivot(mSqP, mSqB, mSqT, mPH, bar_index - mbLen, 1)
-        if mSqT.size() == 3 and mSqT.get(0) == 1 and mSqB.get(1) != nz(mDnDone, -1)
-            mDnLvl := mSqP.get(2) < mSqP.get(0) ? mSqP.get(1) : na
-            mDnBar := mSqB.get(1)
-    // bullish: low, high, higher low (the second low fails to reach the first); armed on the high between them
-    if not na(mPL) and blkPivot(mSqP, mSqB, mSqT, mPL, bar_index - mbLen, -1)
-        if mSqT.size() == 3 and mSqT.get(0) == -1 and mSqB.get(1) != nz(mUpDone, -1)
-            mUpLvl := mSqP.get(2) > mSqP.get(0) ? mSqP.get(1) : na
-            mUpBar := mSqB.get(1)
-    if not na(mDnLvl) and bar_index - mDnBar > mbAge
-        mDnLvl := na
-    if not na(mUpLvl) and bar_index - mUpBar > mbAge
-        mUpLvl := na
-    // the block forms on the close through that swing; it is drawn from then on
-    if not na(mDnLvl) and close < mDnLvl
-        [zh, zl, zt, zt1] = blkZone(-1, bar_index - mDnBar, mbPart == "Body", mbMode == "Whole sequence")
-        if not na(zt)
-            mbAdd(-1, zh, zl, zt, zt1)
-            MBlock nb = mbs.last()
-            nb.broken := true
-            nb.bkBar := bar_index
-            mbWait(nb)
-        mDnDone := mDnBar
-        mDnLvl := na
-    if not na(mUpLvl) and close > mUpLvl
-        [zh, zl, zt, zt1] = blkZone(1, bar_index - mUpBar, mbPart == "Body", mbMode == "Whole sequence")
-        if not na(zt)
-            mbAdd(1, zh, zl, zt, zt1)
-            MBlock nb = mbs.last()
-            nb.broken := true
-            nb.bkBar := bar_index
-            mbWait(nb)
-        mUpDone := mUpBar
-        mUpLvl := na
-    if mbs.size() > 0
-        for i = mbs.size() - 1 to 0
-            MBlock b = mbs.get(i)
-            if not b.tagged and not na(b.bx)
-                b.bx.set_right(time)
-                b.ml.set_x2(time)
-            if b.tagged
-                // drawn: each pullback into the zone extends it (also a later one, after price left it in its
-                // direction); it fails on a close through its far side (erased if no pullback worked yet) and
-                // ends when no pullback came for the age limit
-                if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                    if not b.won
-                        if not na(b.bx)
-                            b.bx.delete()
-                            b.ml.delete()
-                        if not na(b.fl)
-                            for ln in b.fl
-                                ln.delete()
-                    mbs.remove(i)
-                else if bar_index - b.pb > mbAge
-                    mbs.remove(i)
-                else
-                    if (b.dir == 1 and low <= b.hi) or (b.dir == -1 and high >= b.lo)
-                        b.pb := bar_index
-                        if not na(b.bx)
-                            b.bx.set_right(time)
-                            b.ml.set_x2(time)
-                    if (b.dir == 1 and close > b.hi) or (b.dir == -1 and close < b.lo)
-                        b.won := true
-            else if bar_index - b.zb > mbAge
-                mbDrop(mbs.remove(i))  // no pullback in time: of no interest at this timeframe
-            else if not b.broken
-                if (b.dir == 1 and close > b.hi) or (b.dir == -1 and close < b.lo)
-                    b.broken := true
-                    b.bkBar := bar_index
-                    mbWait(b)
-            else if not b.swung
-                // after the break: wait for a swing high above the zone (bullish) / low below it (bearish)
-                if b.dir == 1 and not na(mPH) and bar_index - mbLen >= b.bkBar and mPH > b.hi
-                    b.swung := true
-                else if b.dir == -1 and not na(mPL) and bar_index - mbLen >= b.bkBar and mPL < b.lo
-                    b.swung := true
-                else if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                    mbDrop(mbs.remove(i))  // closed through the other side before the swing: invalidated
-            else if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
-                mbDrop(mbs.remove(i))  // closed through the other side: invalidated
-            else if (b.dir == 1 and low <= b.hi) or (b.dir == -1 and high >= b.lo)
-                // pullback into the zone: tag the FVGs / IFVGs of the trade direction that overlap it
-                array<FVG> fs0 = b.dir == 1 ? lfvgs : sfvgs
-                for f in fs0
-                    if na(f.end)
-                        mbTag(f, b, na, 0)
-                if b.dir == 1
-                    if not ifvgswings and not na(bullconfirm)
-                        mbTag(bullifvg, b, ifvgBox, 1)
-                else
-                    if not ifvgswings and not na(bearconfirm)
-                        mbTag(bearifvg, b, ifvgBoxb, -1)
-                if b.tagged and ((b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi))
-                    if not na(b.bx)
-                        b.bx.delete()
-                        b.ml.delete()
-                    if not na(b.fl)
-                        for ln in b.fl
-                            ln.delete()
-                    mbs.remove(i)
-
-// [MB] a confirmed IFVG overlapping an FVG of its direction that a breaker / mitigation block tagged (live, or
-// mitigated after the IFVG's FVG started) gets the same tag: bold label, plus the arrow for a mitigation block
-ifvgInherit(FVG iv, box ib, int which, int dir) =>
-    // [PERF] the tags of the FVGs did not change since the last scan for this IFVG: nothing new to inherit
-    if not na(iv) and not na(ib) and (na(iv.inhSeq) or iv.inhSeq != tagSeq.get(0))
-        iv.inhSeq := tagSeq.get(0)
-        array<FVG> fs = dir == 1 ? lfvgs : sfvgs
-        bool gb = false
-        bool gm = false
-        for f in fs
-            if (na(f.end) or f.end >= iv.start) and f.hi >= iv.lo and f.lo <= iv.hi
-                if f.brkD == dir and brkOn
-                    gb := true
-                if f.mbD == dir and mbOn
-                    gm := true
-        if gb and not iv.brk
-            iv.brk := true
-            ib.set_text_formatting(text.format_bold)
-        if gm and iv.mbD != dir
-            iv.mbD := dir
-            ib.set_text(mbTxt(which, dir))
-            ib.set_text_formatting(text.format_bold)
+// new block of kind (0 breaker, 1 mitigation block) and direction dir at the swing of bar b; the
+// oldest one of that kind and direction beyond blkKeep is erased
+bmAdd(int kind, int dir, int b) =>
+    if (kind == 0 ? brkOn : mbOn) and not na(b)
+        [zh, zl, zt, zt1] = bmZone(dir, b)
+        bool dup = false
+        for x in bmBlks
+            if x.kind == kind and x.dir == dir and x.t == zt
+                dup := true
+        if not na(zh) and not dup
+            BmBlk nb = BmBlk.new(kind, dir, zh, zl, zt, zt1, bar_index)
+            bmDraw(nb)
+            bmBlks.push(nb)
+            int cnt = 0
+            for x in bmBlks
+                if x.kind == kind and x.dir == dir
+                    cnt += 1
+            if cnt > blkKeep
+                for i = 0 to bmBlks.size() - 1
+                    BmBlk o = bmBlks.get(i)
+                    if o.kind == kind and o.dir == dir
+                        bmDel(o)
+                        bmBlks.remove(i)
+                        break
     true
 
 if (brkOn or mbOn) and barstate.isconfirmed
-    if not ifvgswings
-        if not na(bullconfirm)
-            ifvgInherit(bullifvg, ifvgBox, 1, 1)
-        if not na(bearconfirm)
-            ifvgInherit(bearifvg, ifvgBoxb, -1, -1)
+    // the blocks already there: extended to this candle while live; a close through the far side
+    // ends them here
+    if bmBlks.size() > 0
+        for b in bmBlks
+            if b.live
+                b.bx.set_right(time)
+                b.ml.set_x2(time)
+                if (b.dir == 1 and close < b.lo) or (b.dir == -1 and close > b.hi)
+                    b.live := false
+                else if blkAge > 0 and bar_index - b.fb >= blkAge
+                    b.live := false
+                else if not b.hit and (b.dir == 1 ? low <= b.hi : high >= b.lo)
+                    b.hit := true
+                    b.bx.set_bgcolor(bmFill(b))
+    // swings (confirmed blkLen bars later). Trend up: the swing high to take is the highest one
+    // since the last break up, and a higher high (also by its wick only) makes the lowest low
+    // between the two highs the protected low. Trend down: the mirror. Else the last swing.
+    if not na(bmPH)
+        int pb = bar_index - blkLen
+        if bmTrend == 1 and not na(bmSH)
+            if bmPH > bmSH
+                [p, lb] = bmExt(-1, bmSHb, pb)
+                if not na(p)
+                    bmPLo := p
+                    bmPLb := lb
+                bmSH := bmPH
+                bmSHb := pb
+        else
+            bmSH := bmPH
+            bmSHb := pb
+    if not na(bmPL)
+        int pb = bar_index - blkLen
+        if bmTrend == -1 and not na(bmSL)
+            if bmPL < bmSL
+                [p, hb] = bmExt(1, bmSLb, pb)
+                if not na(p)
+                    bmPHi := p
+                    bmPHb := hb
+                bmSL := bmPL
+                bmSLb := pb
+        else
+            bmSL := bmPL
+            bmSLb := pb
+    // up: a close above the protected high (trend not up) is a bullish breaker there; else a close
+    // above the swing high continues the trend up (bullish mitigation block), or is ignored inside
+    // a trend down (a lower high taken before the protected high)
+    if bmTrend != 1 and not na(bmPHi) and close > bmPHi
+        bmAdd(0, 1, bmPHb)
+        [p, pb] = bmExt(-1, bmPHb, bar_index - 1)
+        bmPLo := p
+        bmPLb := pb
+        bmTrend := 1
+        bmSH := na
+    else if not na(bmSH) and close > bmSH
+        if bmTrend >= 0
+            bmAdd(1, 1, bmSHb)
+            [p, pb] = bmExt(-1, bmSHb, bar_index - 1)
+            bmPLo := p
+            bmPLb := pb
+            bmTrend := 1
+        bmSH := na
+    // down: the mirror
+    if bmTrend != -1 and not na(bmPLo) and close < bmPLo
+        bmAdd(0, -1, bmPLb)
+        [p, pb] = bmExt(1, bmPLb, bar_index - 1)
+        bmPHi := p
+        bmPHb := pb
+        bmTrend := -1
+        bmSL := na
+    else if not na(bmSL) and close < bmSL
+        if bmTrend <= 0
+            bmAdd(1, -1, bmSLb)
+            [p, pb] = bmExt(1, bmSLb, bar_index - 1)
+            bmPHi := p
+            bmPHb := pb
+            bmTrend := -1
+        bmSL := na
 
 // [OTE] signals: IFVG retraced into and matches the OTE band =================
 int bearOteSig = 0
