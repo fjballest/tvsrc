@@ -203,6 +203,11 @@ float fH = clH(dO, dH, dC)
 float fL = clL(dO, dL, dC)
 max_bars_back(fH, 5000)
 max_bars_back(fL, 5000)
+// [TIME] a line or label drawn at a past bar index (xloc.bar_index) needs the time series that far back; its buffer
+// is sized by TradingView from the first bars and can be short ("historical offset (2604) is beyond the historical
+// buffer's limit (2353)" on the wick CEs). The CEs and the fibs are drawn by time now; the volume divergences (at
+// most dvmax, 1000, bars back) still by bar index, so the time series keeps 5000 bars
+max_bars_back(time, 5000)
 
 
 if autootetf
@@ -303,6 +308,7 @@ type WCE
     bool fvg = false
     bool dead = false
     bool extd = false
+    int t = na      // its bar time: the CE lines are drawn by time (xloc.bar_time), not by bar index
 
 method hide(WCE w) =>
     if not na(w.ln)
@@ -324,13 +330,15 @@ wfind(int b, bool up) =>
                 break
     r
 
+// [TIME] a bar in milliseconds, for the CE line ends given by time
+tfms = timeframe.in_seconds() * 1000
 wextend(array<WCE> ws, array<float> lens) =>
     if ws.size() > 0
         idx = lens.sort_indices(order.descending)
         for j = 0 to math.min(wnext, idx.size()) - 1
             w = ws.get(idx.get(j))
             // one bar past the live candle, so the level stays visible while it moves through
-            w.ln.set_x2(bar_index + 2)
+            w.ln.set_x2(time + 2 * tfms)
             w.extd := true
 
 dtr = math.max(dH - dL, math.abs(dH - nz(dC[1], dO)), math.abs(dL - nz(dC[1], dO)))
@@ -365,9 +373,9 @@ if dowick and compute and barstate.isconfirmed and bar_index > 2 and bar_index >
 
     // new CEs for the closed candle
     if dH - bodyh > minwick
-        wces.push(WCE.new(i, math.avg(dH, bodyh), dH - bodyh, true))
+        wces.push(WCE.new(i, math.avg(dH, bodyh), dH - bodyh, true, t = time))
     if bodyl - dL > minwick
-        wces.push(WCE.new(i, math.avg(dL, bodyl), bodyl - dL, false))
+        wces.push(WCE.new(i, math.avg(dL, bodyl), bodyl - dL, false, t = time))
 
     // draw and forget; pick the longest live ones above and below price. [PERF] One pass: it also marks the CEs
     // crossed by the closed candle body and counts the drawn lines (nd) for the line budget below
@@ -386,7 +394,7 @@ if dowick and compute and barstate.isconfirmed and bar_index > 2 and bar_index >
             if not w.dead and w.b < i and bodyl < w.ce and bodyh > w.ce
                 w.dead := true
             recent = w.b > i - wrecent
-            if w.b < i - 5000
+            if w.b < i - 4900
                 // too old to touch its line again (bar index limits): deleted, it would only use line budget
                 w.hide()
                 wces.remove(k)
@@ -396,10 +404,10 @@ if dowick and compute and barstate.isconfirmed and bar_index > 2 and bar_index >
                     wces.remove(k)
             else
                 if na(w.ln)
-                    w.ln := line.new(w.b, w.ce, w.b + wdx(), w.ce)
+                    w.ln := line.new(w.t, w.ce, w.t + wdx() * tfms, w.ce, xloc = xloc.bar_time)
                 nd += 1
                 if w.extd
-                    w.ln.set_x2(w.b + wdx())
+                    w.ln.set_x2(w.t + wdx() * tfms)
                     w.extd := false
                 if wnext > 0 and wreach > 0 and not w.dead and math.abs(w.ce - dC) <= reach
                     if w.ce >= dC
