@@ -49,7 +49,7 @@ var fibswing = input.bool(true, "use swings to locate 0/100", group=GF, tooltip=
 var oteswingleft=input.int(10, "bars left for swing", group=GF)
 var oteswingright=input.int(3, "bars right for swing", group=GF)
 var autofib = input.bool(true, "use default period if not using swings (else manual period)", group=GF)
-var fiblen = input.int(50, "default lookback period in bars", group=GF)
+var fiblen = input.int(50, "default lookback period in bars", group=GF, minval=2, maxval=4900)
 
 var ltime = input.time(timestamp("2026-01-01 00:00"), "start of lookback period", group=GF,
      tooltip="when not using swings and not using a default period this is the start time to locate the high/low")
@@ -133,7 +133,7 @@ var dvmeas = input.string("3 candles", "volume of a swing", options=["swing cand
          "the candles before and after; push: the total volume from the previous opposite swing to it")
 var dvshow = input.string("segment", "show", options=["segment", "v", "both"], group=GV,
      tooltip="segment: a line joining the two swings; v: a v mark at the second swing (hover it for the volumes)")
-var dvmax = input.int(100, "at most bars between the two swings", group=GV, minval=2)
+var dvmax = input.int(100, "at most bars between the two swings", group=GV, minval=2, maxval=1000)
 var dvkeep = input.int(20, "keep the last", group=GV, minval=1, inline="dvk")
 var dvbear = input.color(color.new(color.red, 30), "bear", group=GV, inline="dvk")
 var dvbull = input.color(color.new(color.green, 30), "bull", group=GV, inline="dvk",
@@ -249,13 +249,24 @@ type Fib
 // TradingView rerun the whole script on every scroll or zoom
 var compute = true
 
-var lookival = fiblen
-if usetime and not autofib
-    lookival := ta.barssince(time <= ltime)
-    if na(lookival) or lookival < 1
-        lookival := fiblen
-// the high/low series keep 5000 bars of history (max_bars_back above)
-lookival := math.min(lookival, 4900)
+// [TIME] fibs without swings: with a start time the high and low since it are tracked bar by bar (no history read,
+// however far back the start is); else those of the last fiblen bars (at most 4900, within the 5000 bars kept)
+bool lbTime = usetime and not autofib
+var float lbH = na
+var float lbL = na
+var int lbHb = na
+var int lbLb = na
+if lbTime and time >= ltime
+    if na(lbH) or fH > lbH
+        lbH := fH
+        lbHb := bar_index
+    if na(lbL) or fL < lbL
+        lbL := fL
+        lbLb := bar_index
+int lbHo = ta.highestbars(fH, fiblen)
+int lbLo = ta.lowestbars(fL, fiblen)
+float lbHn = ta.highest(fH, fiblen)
+float lbLn = ta.lowest(fL, fiblen)
 
 wdx() =>
     r = wickdx
@@ -552,12 +563,11 @@ if compute and dofib and not dodyn and fibswing
             updatefibs(swhi, swlo, swhit, swlot)
         if debug
             line.new(swlot, swlo, swlot, swlo+1, extend = extend.both)
-else if compute and dofib and not dodyn and barstate.isnew and bar_index > lookival
-    hi = math.abs(ta.highestbars(fH, lookival))
-    hh = fH[hi]
-    li = math.abs(ta.lowestbars(fL, lookival))
-    ll = fL[li]
-    updatefibs(hh, ll, bar_index - hi, bar_index - li)
+else if compute and dofib and not dodyn and barstate.isnew and (lbTime ? not na(lbH) : bar_index > fiblen)
+    if lbTime
+        updatefibs(lbH, lbL, lbHb, lbLb)
+    else
+        updatefibs(lbHn, lbLn, bar_index + lbHo, bar_index + lbLo)
 
 // [MARGIN] the fib segments and labels stay at the right margin: moved there on the last bar (and every live tick),
 // not only when the fib changes. With swings the fib is updated only on a new swing or a new extreme, so in real
