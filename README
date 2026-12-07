@@ -28,6 +28,12 @@ with git and the next pull conflicts. A Claude working from the
 cloud clone commits and pushes there, then brings the Mac up to
 date through git (pull), not by copying files.
 
+A Claude working on the Mac folder from its sandbox can not delete
+files there without asking. Git's leftover lock files (.git/HEAD.lock,
+.git/index.lock) and its own scratch files (bundles) are moved into
+_to_delete/ instead (lock files with a timestamp in the name), never
+deleted; Francisco empties _to_delete/ now and then.
+
 Pine conventions
 ================
 
