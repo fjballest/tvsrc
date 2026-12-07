@@ -35,6 +35,14 @@ A function that returns nothing ends with a final line "true", so it
 compiles (the type of a trailing if, or of a call returning void, is
 rejected) and returns that.
 
+"Error on bar N: The requested historical offset (X) is beyond the
+historical buffer's limit (Y)": anything that causes it moves to time
+instead of bar indexes: drawings at old bars use xloc.bar_time (keep
+the bar time with the object), and old highs/lows are tracked bar by
+bar instead of read back with [offset]. A drawing at a past bar index
+needs the time series that far back, and TradingView sizes that buffer
+from the first bars (about 2000-2500), smaller on the phone.
+
 Generated files (reminders)
 ===========================
 
