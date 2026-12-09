@@ -1999,8 +1999,8 @@ if inWin and tfok and doeqhl and doeqd
             addPiv(lpvD, dpl, dpt, false, tolD)
 
 // ============================================================ [FC] flat candles
-// A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a higher high, a
-// lower low), drawn on its candle and, on the last bar, at the right margin. Important levels: rank 0.
+// A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a high above it by
+// more than fctol, a low below it by more than fctol), drawn on its candle and, on the last bar, at the right margin. Important levels: rank 0.
 
 // m15, h1, h4 from a time frame string
 fcName(string tf) =>
@@ -2070,7 +2070,7 @@ fcTake() =>
     int i = fcs.size() - 1
     while i >= 0
         FlatC f = fcs.get(i)
-        if f.top ? cH > f.p : cL < f.p
+        if f.top ? cH > f.p + fctol : cL < f.p - fctol
             rmLine(f.ml)
             rmLabel(f.lb)
             if fckeep > 0

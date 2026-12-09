@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 3d422ec815f6590f31f03579730c18fc). Parameter names are the Pine variable names and the
+ *   (md5 5e7b53f0ab73e811582590814f21f2a5). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -1507,7 +1507,7 @@ class ICTlevels {
         // taken: removed, or the last fckeep kept from their candle to this bar
         for (let k = S.fcs.length - 1; k >= 0; k--) {
             const f = S.fcs[k];
-            if (f.top ? high > f.p : low < f.p) {
+            if (f.top ? high > f.p + P.fctol : low < f.p - P.fctol) {
                 if (P.fckeep > 0) {
                     S.fcTaken.push({ p: f.p, i0: f.i0, i1: i, top: f.top });
                     if (S.fcTaken.length > P.fckeep) {

@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 3d422ec815f6590f31f03579730c18fc),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 5e7b53f0ab73e811582590814f21f2a5),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -2927,7 +2927,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			for (int i = fcs.Count - 1; i >= 0; i--)
 			{
 				IFlat f = fcs[i];
-				if (f.top ? Hc(0) > f.p : Lc(0) < f.p)
+				if (f.top ? Hc(0) > f.p + FcTolK() : Lc(0) < f.p - FcTolK())
 				{
 					string tg = FcTag(f);
 					Rm(tg + "ml");

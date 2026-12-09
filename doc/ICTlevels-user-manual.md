@@ -275,7 +275,7 @@ A flat top is a candle with no upper wick: its high is at its body top (the high
 
 They look at m15, h1 and h4 candles by default, and optionally at the chart's own candles ("chart"). Time frames below the chart's are skipped. Flats are also drawn on charts up to 4h (only the h4 ones on a 4h chart), where the other levels are off. A candle is used once it has closed: an m15, h1 or h4 candle on the first chart bar after it (nothing repaints), a chart candle at its close. When a higher time frame candle is flat at the price of an untaken flat on the same side (within the tolerance), as when the last m15 of a flat h1 candle is flat too, the level is shown once, as the higher time frame one.
 
-A flat is **taken** when price trades beyond it: a higher high than a flat top, a lower low than a flat bottom. Taken flats are removed, unless "keep taken" is above 0: then the last N taken ones stay as a line from their candle to the bar that took them, one rank fainter. The 5 most recent untaken flats per side are drawn ("untaken per side").
+A flat is **taken** when price trades beyond it by more than the tolerance: a high above a flat top, or a low below a flat bottom, by more than "tolerance" points. A poke within the tolerance keeps it. Taken flats are removed, unless "keep taken" is above 0: then the last N taken ones stay as a line from their candle to the bar that took them, one rank fainter. The 5 most recent untaken flats per side are drawn ("untaken per side").
 
 Flats are important levels: they are drawn in the important rank, so attenuation dims them the least.
 

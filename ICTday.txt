@@ -288,7 +288,8 @@ string eqlblsize = input.string("normal", "label size", options = ["tiny", "smal
 const string G_FC = "Flat Candles"
 float fctolIn = input.float(0.0, "tolerance (points)", minval = 0.0, step = 0.25, group = G_FC, inline = "fc1",
      tooltip = "A candle has a flat top when its high is at most this above its body (max of open and close), "
-     + "and a flat bottom when its low is at most this below its body. Points, for NQ (see the NQ scaling).")
+     + "and a flat bottom when its low is at most this below its body. Price takes a flat when it trades more "
+     + "than this beyond it. Points, for NQ (see the NQ scaling).")
 bool fcself = input.bool(false, "chart", group = G_FC, inline = "fc2")
 bool fcm15 = input.bool(true, "m15", group = G_FC, inline = "fc2")
 bool fch1 = input.bool(true, "h1", group = G_FC, inline = "fc2")
@@ -2098,8 +2099,8 @@ if inWin and tfok and doeqhl and doeqd
             addPiv(lpvD, dpl, dpt, false, tolD)
 
 // ============================================================ [FC] flat candles
-// A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a higher high, a
-// lower low), drawn on its candle and, on the last bar, at the right margin. Important levels: rank 0.
+// A flat top (bottom): the high (low) is within fctol of the body. Kept until price takes it (a high above it by
+// more than fctol, a low below it by more than fctol), drawn on its candle and, on the last bar, at the right margin. Important levels: rank 0.
 
 // m15, h1, h4 from a time frame string
 fcName(string tf) =>
@@ -2169,7 +2170,7 @@ fcTake() =>
     int i = fcs.size() - 1
     while i >= 0
         FlatC f = fcs.get(i)
-        if f.top ? cH > f.p : cL < f.p
+        if f.top ? cH > f.p + fctol : cL < f.p - fctol
             rmLine(f.ml)
             rmLabel(f.lb)
             if fckeep > 0

@@ -33,7 +33,8 @@ getsize(string s) =>
 
 GF = "Flat candles"
 tol = input.float(0.0, "Tolerance (price)", minval = 0, step = 0.25, group = GF,
-     tooltip = "A top (bottom) is flat when high - max(open, close) (min(open, close) - low) is at most this")
+     tooltip = "A top (bottom) is flat when high - max(open, close) (min(open, close) - low) is at most this. " +
+     "Price takes a flat when it trades more than this beyond it")
 doTop = input.bool(true, "Flat tops", group = GF, inline = "tb")
 doBot = input.bool(true, "Flat bottoms", group = GF, inline = "tb")
 
@@ -65,7 +66,7 @@ segW = input.int(1, "width", minval = 1, maxval = 5, group = GS, inline = "s2")
 segSt = input.string("solid", "", options = ["solid", "dashed", "dotted"], group = GS, inline = "s2")
 segExt = input.int(0, "Extend (chart bars)", minval = 0, group = GS, inline = "s3",
      tooltip = "Past the close of the candle, up to this many chart bars, ending earlier at the bar " +
-     "that takes the level (a higher high than a flat top, a lower low than a flat bottom)")
+     "that takes the level (a high above a flat top, or a low below a flat bottom, by more than the tolerance)")
 segRight = input.bool(true, "Until taken", group = GS, inline = "s3",
      tooltip = "Extend with no maximum, until the level is taken")
 
@@ -131,7 +132,7 @@ segStep(int i) =>
     if alive
         line.set_x2(ln, time)
         array.set(segN, i, n > 0 ? n - 1 : n)
-        if (array.get(segT, i) ? high > p : low < p) or n == 1
+        if (array.get(segT, i) ? high > p + tol : low < p - tol) or n == 1
             alive := false
     alive
 
