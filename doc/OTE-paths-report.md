@@ -34,7 +34,8 @@ that answer the questions.
 - **The HTF path does not change it**: LTF touches behave the same whatever the HTF leg is doing
   (with or against it, HTF at or past any level, HTF candle through or rejecting).
 - **No setup built from the paths has an edge** before costs; after costs they all lose on the small
-  timeframes.
+  timeframes. Adding an FVG / IFVG at the entry and RELs / REHs as targets brings them to break
+  even, not to a profit; only NY AM stays positive, as in `backtest/oterel`.
 
 What this means for trading OTE: an entry at a level x with the stop at y and the target at the
 extreme wins about (y - x) / y of the time, which is exactly break even before costs (e.g. 0.79 entry,
@@ -331,6 +332,71 @@ so far).
 
 All the setup tables (every leg type, with and without the HTF filter, by year and session) are in
 the appendix.
+
+### With an FVG at the level and a liquidity target
+
+The back-to-0.79 trade again (0.705 rejected, sell the move back to 0.5 in an up leg, mirrored for
+down legs), now with the confluences of `backtest/oterel` (`backtest/otepaths/setup2.py`):
+
+- **+FVG**: a live bearish FVG, or a bullish FVG inverted by a close below it (an IFVG-), on the leg
+  timeframe, overlapping the 0.38-0.62 band around the entry, at least 1 point tall.
+- **+REL**: target the nearest relative equal lows below the entry (two 3/3 pivot lows within
+  0.10 ATR, unswept, formed in the last 24 hours: the ICTlevels rule) instead of 0.79.
+- Stop one tick past a new extreme, or one tick past the FVG's far edge (tight).
+
+**base: target 0.79, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 5820 | 63 | -0.80 | -0.102 | 0.89 | 14.1 | 0.6 |
+| 1m arms, HTF backs | 2316 | 64 | -0.70 | -0.106 | 0.89 | 13.0 | 0.6 |
+| 3m arms | 2790 | 66 | +0.98 | -0.020 | 1.09 | 22.9 | 0.6 |
+| 3m arms, HTF backs | 1028 | 66 | +1.67 | -0.023 | 1.18 | 21.2 | 0.6 |
+| 5m arms | 1779 | 64 | +0.34 | -0.038 | 1.02 | 28.5 | 0.6 |
+| 5m arms, HTF backs | 665 | 65 | +1.60 | -0.029 | 1.13 | 27.6 | 0.6 |
+| 5m swings | 1696 | 65 | +0.60 | -0.018 | 1.03 | 35.9 | 0.6 |
+| 5m swings, HTF backs | 668 | 66 | +3.07 | -0.004 | 1.20 | 34.7 | 0.6 |
+| 15m swings | 474 | 64 | +1.40 | -0.016 | 1.04 | 71.1 | 0.6 |
+| 15m swings, HTF backs | 204 | 64 | +6.01 | -0.008 | 1.23 | 60.9 | 0.6 |
+
+**+FVG: target 0.79, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 4591 | 64 | -0.68 | -0.083 | 0.91 | 15.5 | 0.6 |
+| 1m arms, HTF backs | 1820 | 64 | -0.52 | -0.085 | 0.92 | 14.4 | 0.6 |
+| 3m arms | 2158 | 67 | +1.42 | -0.005 | 1.13 | 25.1 | 0.6 |
+| 3m arms, HTF backs | 804 | 67 | +2.14 | -0.002 | 1.21 | 23.0 | 0.6 |
+| 5m arms | 1375 | 66 | +1.23 | -0.004 | 1.09 | 31.6 | 0.6 |
+| 5m arms, HTF backs | 509 | 67 | +2.35 | +0.006 | 1.18 | 30.2 | 0.6 |
+| 5m swings | 1415 | 65 | +0.50 | -0.007 | 1.03 | 38.4 | 0.6 |
+| 5m swings, HTF backs | 556 | 66 | +2.86 | +0.001 | 1.18 | 36.4 | 0.6 |
+| 15m swings | 419 | 63 | +0.52 | -0.016 | 1.02 | 74.0 | 0.6 |
+| 15m swings, HTF backs | 174 | 64 | +5.33 | -0.005 | 1.19 | 63.9 | 0.6 |
+
+**+FVG +REL: target REL, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 1774 | 22 | -1.70 | -0.133 | 0.90 | 15.8 | 4.3 |
+| 1m arms, HTF backs | 656 | 23 | -3.34 | -0.304 | 0.78 | 15.6 | 3.5 |
+| 3m arms | 569 | 28 | +1.21 | -0.000 | 1.05 | 24.7 | 2.9 |
+| 3m arms, HTF backs | 226 | 32 | +6.97 | +0.094 | 1.34 | 23.7 | 2.2 |
+| 5m arms | 321 | 29 | -3.49 | -0.150 | 0.86 | 29.9 | 2.9 |
+| 5m arms, HTF backs | 118 | 34 | -1.93 | -0.092 | 0.92 | 30.4 | 2.2 |
+| 5m swings | 321 | 35 | -1.58 | -0.115 | 0.95 | 35.2 | 1.6 |
+| 5m swings, HTF backs | 111 | 35 | -9.07 | -0.205 | 0.72 | 35.2 | 1.4 |
+| 15m swings | 53 | 45 | -2.90 | -0.056 | 0.93 | 56.5 | 1.0 |
+| 15m swings, HTF backs | 16 | 50 | -0.46 | -0.033 | 0.99 | 87.1 | 1.0 |
+
+**The FVG helps a little, the liquidity target does not, and neither makes an edge.** With the FVG,
+R per trade moves from about -0.03 to about 0 after costs on 3m-15m (PF 1.02-1.13, 1.18-1.21 with the
+HTF filter), still break even in R. Targeting the RELs gives bigger RR (2-4) and lower win rates,
+and is no better (-0.15 to 0 R). Stops past the FVG lose on every timeframe (8-34% wins at 2-20 RR
+do not pay). By session, NY AM is the only one positive on most leg types (+FVG +REL: 3m arms 111
+trades, +14 points a trade, PF 1.55), the same pocket `backtest/oterel` found; it was picked after
+looking and is the hypothesis worth a forward test, not a result. All the variants and the session
+and year tables are in the appendix.
 
 ## Candle cues
 
@@ -1376,4 +1442,168 @@ By LTF level, HTF path backing or opposing the LTF move: hold % (n)
 | London 02-07 | 136 | 57 | -2.71 | -0.118 | 0.90 | 47.9 |
 | NY AM 07-12 | 151 | 67 | -2.11 | +0.045 | 0.95 | 84.5 |
 | NY PM 12-17 | 81 | 73 | +17.37 | +0.135 | 1.50 | 107.0 |
+
+### FVG and liquidity setup tables
+
+**base: target 0.79, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 5820 | 63 | -0.80 | -0.102 | 0.89 | 14.1 | 0.6 |
+| 1m arms, HTF backs | 2316 | 64 | -0.70 | -0.106 | 0.89 | 13.0 | 0.6 |
+| 3m arms | 2790 | 66 | +0.98 | -0.020 | 1.09 | 22.9 | 0.6 |
+| 3m arms, HTF backs | 1028 | 66 | +1.67 | -0.023 | 1.18 | 21.2 | 0.6 |
+| 5m arms | 1779 | 64 | +0.34 | -0.038 | 1.02 | 28.5 | 0.6 |
+| 5m arms, HTF backs | 665 | 65 | +1.60 | -0.029 | 1.13 | 27.6 | 0.6 |
+| 5m swings | 1696 | 65 | +0.60 | -0.018 | 1.03 | 35.9 | 0.6 |
+| 5m swings, HTF backs | 668 | 66 | +3.07 | -0.004 | 1.20 | 34.7 | 0.6 |
+| 15m swings | 474 | 64 | +1.40 | -0.016 | 1.04 | 71.1 | 0.6 |
+| 15m swings, HTF backs | 204 | 64 | +6.01 | -0.008 | 1.23 | 60.9 | 0.6 |
+
+**+FVG: target 0.79, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 4591 | 64 | -0.68 | -0.083 | 0.91 | 15.5 | 0.6 |
+| 1m arms, HTF backs | 1820 | 64 | -0.52 | -0.085 | 0.92 | 14.4 | 0.6 |
+| 3m arms | 2158 | 67 | +1.42 | -0.005 | 1.13 | 25.1 | 0.6 |
+| 3m arms, HTF backs | 804 | 67 | +2.14 | -0.002 | 1.21 | 23.0 | 0.6 |
+| 5m arms | 1375 | 66 | +1.23 | -0.004 | 1.09 | 31.6 | 0.6 |
+| 5m arms, HTF backs | 509 | 67 | +2.35 | +0.006 | 1.18 | 30.2 | 0.6 |
+| 5m swings | 1415 | 65 | +0.50 | -0.007 | 1.03 | 38.4 | 0.6 |
+| 5m swings, HTF backs | 556 | 66 | +2.86 | +0.001 | 1.18 | 36.4 | 0.6 |
+| 15m swings | 419 | 63 | +0.52 | -0.016 | 1.02 | 74.0 | 0.6 |
+| 15m swings, HTF backs | 174 | 64 | +5.33 | -0.005 | 1.19 | 63.9 | 0.6 |
+
+**+FVG +REL: target REL, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 1774 | 22 | -1.70 | -0.133 | 0.90 | 15.8 | 4.3 |
+| 1m arms, HTF backs | 656 | 23 | -3.34 | -0.304 | 0.78 | 15.6 | 3.5 |
+| 3m arms | 569 | 28 | +1.21 | -0.000 | 1.05 | 24.7 | 2.9 |
+| 3m arms, HTF backs | 226 | 32 | +6.97 | +0.094 | 1.34 | 23.7 | 2.2 |
+| 5m arms | 321 | 29 | -3.49 | -0.150 | 0.86 | 29.9 | 2.9 |
+| 5m arms, HTF backs | 118 | 34 | -1.93 | -0.092 | 0.92 | 30.4 | 2.2 |
+| 5m swings | 321 | 35 | -1.58 | -0.115 | 0.95 | 35.2 | 1.6 |
+| 5m swings, HTF backs | 111 | 35 | -9.07 | -0.205 | 0.72 | 35.2 | 1.4 |
+| 15m swings | 53 | 45 | -2.90 | -0.056 | 0.93 | 56.5 | 1.0 |
+| 15m swings, HTF backs | 16 | 50 | -0.46 | -0.033 | 0.99 | 87.1 | 1.0 |
+
+**+FVG +REL: target REL, stop past the FVG**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 1548 | 9 | -0.06 | +1.317 | 0.99 | 3.2 | 19.8 |
+| 1m arms, HTF backs | 569 | 8 | -2.01 | -0.847 | 0.61 | 3.1 | 16.8 |
+| 3m arms | 467 | 8 | -4.26 | -0.449 | 0.49 | 4.9 | 16.2 |
+| 3m arms, HTF backs | 187 | 10 | -4.60 | -0.784 | 0.45 | 4.5 | 11.7 |
+| 5m arms | 274 | 14 | +0.29 | -0.423 | 1.04 | 5.7 | 14.2 |
+| 5m arms, HTF backs | 101 | 15 | -0.96 | -0.252 | 0.88 | 5.4 | 10.8 |
+| 5m swings | 271 | 14 | +0.32 | +0.006 | 1.04 | 6.4 | 10.7 |
+| 5m swings, HTF backs | 90 | 13 | -1.35 | +0.208 | 0.86 | 5.8 | 8.3 |
+| 15m swings | 41 | 17 | -4.57 | -0.401 | 0.71 | 12.0 | 5.7 |
+| 15m swings, HTF backs | 11 | 18 | -3.90 | -0.504 | 0.76 | 16.5 | 4.4 |
+
+**+REL (no FVG): target REL, stop new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 2242 | 21 | -2.09 | -0.187 | 0.86 | 14.1 | 4.5 |
+| 1m arms, HTF backs | 827 | 23 | -2.95 | -0.289 | 0.79 | 13.9 | 3.7 |
+| 3m arms | 765 | 28 | +1.20 | +0.019 | 1.06 | 22.3 | 2.9 |
+| 3m arms, HTF backs | 295 | 31 | +4.98 | +0.126 | 1.26 | 21.4 | 2.4 |
+| 5m arms | 409 | 29 | -1.47 | -0.099 | 0.94 | 27.0 | 2.9 |
+| 5m arms, HTF backs | 149 | 33 | +0.52 | -0.109 | 1.02 | 28.2 | 2.2 |
+| 5m swings | 374 | 34 | -0.89 | -0.057 | 0.97 | 33.8 | 1.6 |
+| 5m swings, HTF backs | 126 | 35 | -8.43 | -0.219 | 0.73 | 34.9 | 1.3 |
+| 15m swings | 57 | 46 | -2.23 | -0.034 | 0.94 | 56.5 | 1.0 |
+| 15m swings, HTF backs | 19 | 53 | +2.65 | +0.080 | 1.06 | 96.8 | 1.0 |
+
+**+FVG: target 0.79, stop past the FVG**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms | 3947 | 34 | -0.37 | -0.159 | 0.90 | 3.2 | 2.3 |
+| 1m arms, HTF backs | 1579 | 34 | -0.58 | -0.265 | 0.83 | 3.1 | 2.2 |
+| 3m arms | 1812 | 31 | -1.47 | -0.246 | 0.75 | 5.2 | 2.4 |
+| 3m arms, HTF backs | 673 | 34 | -1.94 | -0.266 | 0.70 | 5.0 | 2.3 |
+| 5m arms | 1168 | 33 | -0.78 | +0.135 | 0.89 | 6.3 | 2.4 |
+| 5m arms, HTF backs | 426 | 34 | -0.91 | -0.072 | 0.87 | 5.7 | 2.4 |
+| 5m swings | 1145 | 29 | -0.47 | -0.088 | 0.94 | 6.6 | 2.7 |
+| 5m swings, HTF backs | 441 | 31 | -0.19 | -0.006 | 0.98 | 6.1 | 2.7 |
+| 15m swings | 319 | 26 | -3.30 | -0.346 | 0.77 | 13.2 | 2.6 |
+| 15m swings, HTF backs | 136 | 30 | -1.47 | -0.092 | 0.88 | 12.4 | 2.4 |
+
+**By session and year: +FVG +REL, stop new extreme**
+
+*1m arms*
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Asia 18-02 | 606 | 21 | -0.20 | -0.069 | 0.98 | 10.8 | 5.4 |
+| London 02-07 | 437 | 19 | -4.03 | -0.240 | 0.71 | 13.2 | 4.4 |
+| NY AM 07-12 | 393 | 27 | +2.36 | -0.002 | 1.11 | 22.4 | 3.5 |
+| NY PM 12-17 | 338 | 22 | -6.08 | -0.264 | 0.71 | 21.4 | 3.8 |
+| 2022 | 394 | 20 | -3.89 | -0.287 | 0.75 | 14.8 | 4.2 |
+| 2023 | 318 | 19 | -1.42 | -0.238 | 0.87 | 10.5 | 5.2 |
+| 2024 | 352 | 25 | +1.35 | -0.069 | 1.10 | 12.5 | 4.5 |
+| 2025 | 356 | 27 | +0.85 | +0.181 | 1.05 | 16.9 | 3.7 |
+| 2026 | 354 | 21 | -5.11 | -0.250 | 0.79 | 25.3 | 4.1 |
+
+*3m arms*
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Asia 18-02 | 215 | 24 | -3.23 | -0.112 | 0.81 | 16.2 | 3.7 |
+| London 02-07 | 134 | 31 | +5.01 | +0.267 | 1.25 | 21.9 | 2.9 |
+| NY AM 07-12 | 111 | 37 | +14.44 | +0.118 | 1.55 | 37.4 | 2.4 |
+| NY PM 12-17 | 109 | 27 | -8.22 | -0.229 | 0.76 | 39.1 | 2.4 |
+| 2022 | 121 | 33 | +5.60 | +0.487 | 1.23 | 25.0 | 3.0 |
+| 2023 | 112 | 28 | -2.98 | -0.198 | 0.80 | 16.4 | 2.2 |
+| 2024 | 109 | 27 | -3.09 | -0.146 | 0.82 | 20.0 | 3.4 |
+| 2025 | 107 | 24 | +1.95 | -0.117 | 1.08 | 27.1 | 3.0 |
+| 2026 | 120 | 30 | +3.92 | -0.070 | 1.12 | 40.0 | 2.8 |
+
+*5m arms*
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Asia 18-02 | 126 | 21 | -11.27 | -0.381 | 0.45 | 20.8 | 4.0 |
+| London 02-07 | 81 | 28 | +1.02 | -0.088 | 1.05 | 26.9 | 2.8 |
+| NY AM 07-12 | 49 | 45 | +3.77 | +0.141 | 1.13 | 42.1 | 1.7 |
+| NY PM 12-17 | 65 | 34 | +0.50 | +0.001 | 1.01 | 49.2 | 2.7 |
+| 2022 | 63 | 30 | -0.63 | -0.219 | 0.97 | 29.9 | 3.2 |
+| 2023 | 68 | 31 | -4.22 | +0.029 | 0.75 | 16.3 | 3.3 |
+| 2024 | 66 | 29 | -2.06 | -0.238 | 0.90 | 25.4 | 2.7 |
+| 2025 | 56 | 23 | -8.75 | -0.193 | 0.70 | 32.6 | 2.8 |
+| 2026 | 68 | 32 | -2.46 | -0.145 | 0.93 | 47.4 | 2.4 |
+
+*5m swings*
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Asia 18-02 | 100 | 31 | -3.24 | -0.137 | 0.86 | 23.1 | 2.6 |
+| London 02-07 | 84 | 29 | -8.38 | -0.304 | 0.71 | 31.0 | 1.6 |
+| NY AM 07-12 | 72 | 43 | +1.94 | -0.032 | 1.06 | 44.9 | 1.4 |
+| NY PM 12-17 | 65 | 42 | +5.83 | +0.072 | 1.15 | 68.5 | 1.5 |
+| 2022 | 70 | 40 | +9.01 | -0.030 | 1.35 | 37.9 | 2.0 |
+| 2023 | 71 | 32 | -8.46 | -0.277 | 0.57 | 19.9 | 1.7 |
+| 2024 | 54 | 30 | -12.68 | -0.387 | 0.53 | 29.2 | 1.4 |
+| 2025 | 65 | 35 | +1.71 | +0.118 | 1.05 | 35.6 | 1.5 |
+| 2026 | 61 | 38 | +0.57 | -0.031 | 1.01 | 74.5 | 1.9 |
+
+*15m swings*
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk | median RR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Asia 18-02 | 11 | 73 | +7.76 | +0.408 | 1.23 | 56.5 | 1.0 |
+| London 02-07 | 18 | 17 | -42.97 | -0.732 | 0.17 | 41.3 | 1.0 |
+| NY AM 07-12 | 18 | 50 | +5.57 | +0.075 | 1.17 | 51.8 | 1.0 |
+| NY PM 12-17 | 6 | 67 | +72.35 | +0.723 | 2.85 | 113.4 | 1.2 |
+| 2022 | 9 | 67 | +17.06 | +0.319 | 2.05 | 35.8 | 1.0 |
+| 2023 | 10 | 50 | +12.38 | +0.101 | 1.45 | 53.5 | 1.0 |
+| 2024 | 15 | 53 | +25.73 | +0.186 | 1.95 | 56.7 | 1.0 |
+| 2025 | 10 | 20 | -37.17 | -0.659 | 0.25 | 37.0 | 1.1 |
+| 2026 | 9 | 33 | -49.44 | -0.341 | 0.45 | 116.9 | 1.0 |
 
