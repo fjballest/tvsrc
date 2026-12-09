@@ -22,9 +22,10 @@ that answer the questions.
   above the previous level) does reach the extreme much more often (35-50% against 8-14% for a close
   through), but exactly as often as a random walk starting from that close. The close tells where price
   is, not where it is going.
-- **Rejected, moved away, came back:** of the 15m swings whose candle rejected 0.705, 45% moved away to
-  0.5; 64% of those came back down to 0.79, and only 13% of those then held 0.79 to a new extreme (walk:
-  21%). Of the rejections of 0.79, 54% went back to 0.5 and 54% of those then broke the origin.
+- **Rejected, moved away, came back:** of the 15m swings whose candle rejected 0.705, 58% moved away to
+  0.5; 59% of those came back down to 0.79, and only 17% of those then held 0.79 to a new extreme (walk:
+  21%). Of the rejections of 0.79, 61% went back to 0.5 and 52% of those then broke the origin. The
+  path diagrams show every branch, with the probable (over 60%) and unlikely (under 25%) steps marked.
 - **Retests are no better than first touches**, and at 0.79 slightly worse (17-18% against 19-20%).
 - **After a deep touch and a bounce to 0.5, small legs come back deep more often than chance**: on 1m
   to 5m arms, from 0.5 back after touching 0.79 the extreme comes first only 37-45% of the time (walk:
@@ -134,25 +135,16 @@ retracement the small leg turns into a range and price comes back down more ofte
 
 ### The chains asked about
 
-A: the leg candle that first touches X closes back above X (rejects) without reaching the next level.
-B: price then moves away to 0.5. C: it comes back to the next deeper level. D: that level holds (new
-extreme before the next one).
+The path diagrams in the next section answer this for every leg type, 1h and 4h swings included.
+In short (15m swings, 1h and 4h within a few points):
 
-| legs | chain | A reject | B to 0.5 | C back deeper | D holds |
-|---|---|---:|---:|---:|---:|
-| 5m arms | 0.62 > 0.5 > 0.705 | 4284 | 2008 (47%) | 1481 (74%) | 123 (8%) |
-| 5m arms | 0.705 > 0.5 > 0.79 | 4839 | 2426 (50%) | 1597 (66%) | 256 (16%) |
-| 5m arms | 0.79 > 0.5 > origin | 6205 | 3462 (56%) | 1768 (51%) | - |
-| 15m swings | 0.62 > 0.5 > 0.705 | 1215 | 587 (48%) | 437 (74%) | 49 (11%) |
-| 15m swings | 0.705 > 0.5 > 0.79 | 1192 | 531 (45%) | 342 (64%) | 45 (13%) |
-| 15m swings | 0.79 > 0.5 > origin | 1375 | 745 (54%) | 399 (54%) | - |
-| 1h swings | 0.62 > 0.5 > 0.705 | 258 | 115 (45%) | 77 (67%) | 12 (16%) |
-| 1h swings | 0.705 > 0.5 > 0.79 | 261 | 114 (44%) | 76 (67%) | 8 (11%) |
-| 1h swings | 0.79 > 0.5 > origin | 295 | 150 (51%) | 71 (47%) | - |
-
-So: a rejection of 0.705 reaches 0.5 about half the time; then two times out of three price comes back
-for 0.79, and 0.79 then holds only 11-16% of the time (walk 21%). A rejection of 0.79 gets back to 0.5
-about half the time, and then half of those still break the origin.
+- Touch 0.705 and the candle rejects it (40%): price moves away to 0.5 58% of the time (the move
+  back to 0.5 inside the touch candle counts here), then comes back for 0.79 59% of the time, and 0.79
+  then breaks 83% of the time (holds 17%).
+- Touch 0.705 and the candle closes through it (60%): 90% of the time 0.79 comes next without a bounce
+  to 0.5, and it then breaks 82% of the time.
+- Touch 0.79 and the candle rejects it (50%): price gets back to 0.5 61% of the time, and from there it
+  is a coin toss (48% new extreme, 52% origin).
 
 ### Retests
 
@@ -183,6 +175,60 @@ Turning points from the swing extreme, 15m swings (the whole path, from the cand
 
 Paths spread out fast: past the first few, each is 1% or less. About a third of the swings (and a
 sixth of the 3/3 arms) never reach 0.5.
+
+## Path diagrams
+
+From the fresh first touch of 0.62, 0.705 and 0.79, every branch with the % of the step before it
+(timeouts left out). First split: the leg timeframe candle that touches the level **rejects** it
+(closes back above it, up legs, without reaching the next level) or goes **through** (closes beyond
+it, or reaches the next level). Then: price **moves away to 0.5** or goes **to the next level** first;
+from 0.5, a **new extreme** or back **to the next level**; at the next level, it **holds** (new extreme
+before the level after it, the origin for 0.79) or **breaks**. Each end shows its share of all the
+touches and its count.
+
+Thick red: a step over 60% (a probable path). Dashed blue: a step under 25% (an unlikely one). Dark
+grey: other steps on a path that has one of those; light grey: paths with none. The path tables of
+every tree are in the appendix.
+
+### 1m arms
+
+![1m arms, 0.62](OTE-paths-tree-1_3_3-0.62.png)
+
+![1m arms, 0.705](OTE-paths-tree-1_3_3-0.705.png)
+
+![1m arms, 0.79](OTE-paths-tree-1_3_3-0.79.png)
+
+### 5m arms
+
+![5m arms, 0.62](OTE-paths-tree-5_3_3-0.62.png)
+
+![5m arms, 0.705](OTE-paths-tree-5_3_3-0.705.png)
+
+![5m arms, 0.79](OTE-paths-tree-5_3_3-0.79.png)
+
+### 15m swings
+
+![15m swings, 0.62](OTE-paths-tree-15_10_3-0.62.png)
+
+![15m swings, 0.705](OTE-paths-tree-15_10_3-0.705.png)
+
+![15m swings, 0.79](OTE-paths-tree-15_10_3-0.79.png)
+
+### 1h swings
+
+![1h swings, 0.62](OTE-paths-tree-60_10_3-0.62.png)
+
+![1h swings, 0.705](OTE-paths-tree-60_10_3-0.705.png)
+
+![1h swings, 0.79](OTE-paths-tree-60_10_3-0.79.png)
+
+### 4h swings
+
+![4h swings, 0.62](OTE-paths-tree-240_10_3-0.62.png)
+
+![4h swings, 0.705](OTE-paths-tree-240_10_3-0.705.png)
+
+![4h swings, 0.79](OTE-paths-tree-240_10_3-0.79.png)
 
 ## Candle cues
 
@@ -341,6 +387,9 @@ Price touched level X, moved away to the previous level or beyond, and came back
 | 4h swings | - (0) | 19 | 11 (84) | 12 | 13 (99) | 12 | 22 (143) | 20 |
 
 ### Chains
+
+The first version of the chains: moves counted only after the touch candle closes (the path
+diagrams also count a move back to 0.5 inside that candle, so their numbers are a little higher).
 
 A: price touches X and the leg candle closes back (rejects). B: of those, price moves away to 0.5 (a level shallower for X = 0.62: 0.5). C: of those, price comes back to the next deeper level. D: of those, that deeper level holds (new extreme before the next one / the origin). n at each step.
 
@@ -593,4 +642,222 @@ First fresh touch of each depth f: % of times price came back to f - 0.05 before
 | 15m swings | 61 | 62 | 61 | 63 | 62 | 64 | 62 | 64 | 64 | 64 | 65 | 62 | 63 | 60 |
 | 1h swings | 52 | 56 | 58 | 59 | 54 | 59 | 59 | 58 | 59 | 59 | 58 | 54 | 58 | 60 |
 
+### Path trees
+
+Each step: % of the step before (bold: over 60% or under 25%); then the share of all the touches.
+
+#### 1m arms
+
+**First touch of 0.62** (55832 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 39% > **to 0.5 95%** > new ext 27% | 10 | 5672 |
+| rejects 39% > **to 0.5 95%** > **to 0.705 73%** > **0.705 breaks 90%** | 24 | 13803 |
+| rejects 39% > **to 0.5 95%** > **to 0.705 73%** > **0.705 holds 10%** | 3 | 1454 |
+| rejects 39% > **to 0.705 5%** > **0.705 breaks 93%** | 2 | 1012 |
+| rejects 39% > **to 0.705 5%** > **0.705 holds 7%** | 0 | 79 |
+| **through 61%** > **to 0.5 19%** > **new ext 10%** | 1 | 687 |
+| **through 61%** > **to 0.5 19%** > **to 0.705 90%** > **0.705 breaks 90%** | 9 | 5320 |
+| **through 61%** > **to 0.5 19%** > **to 0.705 90%** > **0.705 holds 10%** | 1 | 570 |
+| **through 61%** > **to 0.705 81%** > **0.705 breaks 89%** | 44 | 24350 |
+| **through 61%** > **to 0.705 81%** > **0.705 holds 11%** | 5 | 2885 |
+
+**First touch of 0.705** (62199 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 37% > **to 0.5 83%** > new ext 32% | 10 | 6059 |
+| rejects 37% > **to 0.5 83%** > **to 0.79 68%** > **0.79 breaks 80%** | 17 | 10576 |
+| rejects 37% > **to 0.5 83%** > **to 0.79 68%** > **0.79 holds 20%** | 4 | 2584 |
+| rejects 37% > **to 0.79 17%** > **0.79 breaks 83%** | 5 | 3362 |
+| rejects 37% > **to 0.79 17%** > **0.79 holds 17%** | 1 | 676 |
+| **through 63%** > **to 0.5 12%** > **new ext 13%** | 1 | 646 |
+| **through 63%** > **to 0.5 12%** > **to 0.79 87%** > **0.79 breaks 80%** | 5 | 3345 |
+| **through 63%** > **to 0.5 12%** > **to 0.79 87%** > **0.79 holds 20%** | 1 | 817 |
+| **through 63%** > **to 0.79 88%** > **0.79 breaks 80%** | 44 | 27433 |
+| **through 63%** > **to 0.79 88%** > **0.79 holds 20%** | 11 | 6701 |
+
+**First touch of 0.79** (71501 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 48% > **to 0.5 75%** > new ext 41% | 15 | 10746 |
+| rejects 48% > **to 0.5 75%** > to origin 59% | 21 | 15171 |
+| rejects 48% > to origin 25% | 12 | 8561 |
+| through 52% > to 0.5 32% > new ext 27% | 4 | 3233 |
+| through 52% > to 0.5 32% > **to origin 73%** | 12 | 8700 |
+| through 52% > **to origin 68%** | 35 | 25090 |
+
+#### 5m arms
+
+**First touch of 0.62** (10237 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 41% > **to 0.5 84%** > new ext 30% | 10 | 1067 |
+| rejects 41% > **to 0.5 84%** > **to 0.705 70%** > **0.705 breaks 91%** | 22 | 2227 |
+| rejects 41% > **to 0.5 84%** > **to 0.705 70%** > **0.705 holds 9%** | 2 | 224 |
+| rejects 41% > **to 0.705 16%** > **0.705 breaks 91%** | 6 | 589 |
+| rejects 41% > **to 0.705 16%** > **0.705 holds 9%** | 1 | 57 |
+| through 59% > to 0.5 33% > **new ext 7%** | 1 | 131 |
+| through 59% > to 0.5 33% > **to 0.705 93%** > **0.705 breaks 89%** | 16 | 1647 |
+| through 59% > to 0.5 33% > **to 0.705 93%** > **0.705 holds 11%** | 2 | 210 |
+| through 59% > **to 0.705 67%** > **0.705 breaks 90%** | 36 | 3659 |
+| through 59% > **to 0.705 67%** > **0.705 holds 10%** | 4 | 426 |
+
+**First touch of 0.705** (11097 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 39% > **to 0.5 67%** > new ext 39% | 10 | 1137 |
+| rejects 39% > **to 0.5 67%** > **to 0.79 61%** > **0.79 breaks 81%** | 13 | 1425 |
+| rejects 39% > **to 0.5 67%** > **to 0.79 61%** > **0.79 holds 19%** | 3 | 341 |
+| rejects 39% > to 0.79 33% > **0.79 breaks 82%** | 11 | 1162 |
+| rejects 39% > to 0.79 33% > **0.79 holds 18%** | 2 | 263 |
+| **through 61%** > **to 0.5 14%** > **new ext 9%** | 1 | 86 |
+| **through 61%** > **to 0.5 14%** > **to 0.79 91%** > **0.79 breaks 83%** | 6 | 747 |
+| **through 61%** > **to 0.5 14%** > **to 0.79 91%** > **0.79 holds 17%** | 1 | 148 |
+| **through 61%** > **to 0.79 86%** > **0.79 breaks 81%** | 42 | 4669 |
+| **through 61%** > **to 0.79 86%** > **0.79 holds 19%** | 10 | 1119 |
+
+**First touch of 0.79** (12755 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 49% > **to 0.5 64%** > new ext 49% | 15 | 1943 |
+| rejects 49% > **to 0.5 64%** > to origin 51% | 16 | 2032 |
+| rejects 49% > to origin 36% | 18 | 2268 |
+| through 51% > **to 0.5 22%** > new ext 36% | 4 | 528 |
+| through 51% > **to 0.5 22%** > **to origin 64%** | 7 | 928 |
+| through 51% > **to origin 78%** | 40 | 5056 |
+
+#### 15m swings
+
+**First touch of 0.62** (2783 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 43% > **to 0.5 77%** > new ext 32% | 11 | 291 |
+| rejects 43% > **to 0.5 77%** > **to 0.705 68%** > **0.705 breaks 90%** | 20 | 562 |
+| rejects 43% > **to 0.5 77%** > **to 0.705 68%** > **0.705 holds 10%** | 2 | 63 |
+| rejects 43% > **to 0.705 23%** > **0.705 breaks 91%** | 9 | 254 |
+| rejects 43% > **to 0.705 23%** > **0.705 holds 9%** | 1 | 24 |
+| through 57% > **to 0.5 23%** > **new ext 12%** | 2 | 42 |
+| through 57% > **to 0.5 23%** > **to 0.705 88%** > **0.705 breaks 91%** | 10 | 290 |
+| through 57% > **to 0.5 23%** > **to 0.705 88%** > **0.705 holds 9%** | 1 | 30 |
+| through 57% > **to 0.705 77%** > **0.705 breaks 90%** | 40 | 1101 |
+| through 57% > **to 0.705 77%** > **0.705 holds 10%** | 4 | 126 |
+
+**First touch of 0.705** (2690 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 40% > to 0.5 58% > new ext 41% | 10 | 259 |
+| rejects 40% > to 0.5 58% > to 0.79 59% > **0.79 breaks 83%** | 11 | 305 |
+| rejects 40% > to 0.5 58% > to 0.79 59% > **0.79 holds 17%** | 2 | 62 |
+| rejects 40% > to 0.79 42% > **0.79 breaks 80%** | 13 | 363 |
+| rejects 40% > to 0.79 42% > **0.79 holds 20%** | 3 | 91 |
+| through 60% > **to 0.5 10%** > **new ext 20%** | 1 | 33 |
+| through 60% > **to 0.5 10%** > **to 0.79 80%** > **0.79 breaks 85%** | 4 | 112 |
+| through 60% > **to 0.5 10%** > **to 0.79 80%** > **0.79 holds 15%** | 1 | 20 |
+| through 60% > **to 0.79 90%** > **0.79 breaks 82%** | 44 | 1180 |
+| through 60% > **to 0.79 90%** > **0.79 holds 18%** | 10 | 265 |
+
+**First touch of 0.79** (2782 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 50% > **to 0.5 61%** > new ext 48% | 15 | 404 |
+| rejects 50% > **to 0.5 61%** > to origin 52% | 16 | 441 |
+| rejects 50% > to origin 39% | 20 | 545 |
+| through 50% > **to 0.5 21%** > new ext 38% | 4 | 112 |
+| through 50% > **to 0.5 21%** > **to origin 62%** | 7 | 186 |
+| through 50% > **to origin 79%** | 40 | 1094 |
+
+#### 1h swings
+
+**First touch of 0.62** (645 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 40% > **to 0.5 77%** > new ext 37% | 11 | 74 |
+| rejects 40% > **to 0.5 77%** > **to 0.705 63%** > **0.705 breaks 89%** | 17 | 110 |
+| rejects 40% > **to 0.5 77%** > **to 0.705 63%** > **0.705 holds 11%** | 2 | 14 |
+| rejects 40% > **to 0.705 23%** > **0.705 breaks 93%** | 9 | 54 |
+| rejects 40% > **to 0.705 23%** > **0.705 holds 7%** | 1 | 4 |
+| through 60% > **to 0.5 22%** > **new ext 8%** | 1 | 7 |
+| through 60% > **to 0.5 22%** > **to 0.705 92%** > **0.705 breaks 86%** | 10 | 67 |
+| through 60% > **to 0.5 22%** > **to 0.705 92%** > **0.705 holds 14%** | 2 | 11 |
+| through 60% > **to 0.705 78%** > **0.705 breaks 92%** | 43 | 279 |
+| through 60% > **to 0.705 78%** > **0.705 holds 8%** | 4 | 25 |
+
+**First touch of 0.705** (620 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 38% > to 0.5 60% > new ext 39% | 9 | 56 |
+| rejects 38% > to 0.5 60% > **to 0.79 61%** > **0.79 breaks 85%** | 12 | 74 |
+| rejects 38% > to 0.5 60% > **to 0.79 61%** > **0.79 holds 15%** | 2 | 13 |
+| rejects 38% > to 0.79 40% > **0.79 breaks 81%** | 12 | 76 |
+| rejects 38% > to 0.79 40% > **0.79 holds 19%** | 3 | 18 |
+| **through 62%** > **to 0.5 10%** > **new ext 10%** | 1 | 4 |
+| **through 62%** > **to 0.5 10%** > **to 0.79 90%** > **0.79 breaks 72%** | 4 | 26 |
+| **through 62%** > **to 0.5 10%** > **to 0.79 90%** > 0.79 holds 28% | 2 | 10 |
+| **through 62%** > **to 0.79 90%** > **0.79 breaks 81%** | 45 | 277 |
+| **through 62%** > **to 0.79 90%** > **0.79 holds 19%** | 11 | 66 |
+
+**First touch of 0.79** (639 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 47% > to 0.5 60% > new ext 53% | 15 | 96 |
+| rejects 47% > to 0.5 60% > to origin 47% | 13 | 85 |
+| rejects 47% > to origin 40% | 19 | 119 |
+| through 53% > **to 0.5 16%** > new ext 44% | 4 | 24 |
+| through 53% > **to 0.5 16%** > to origin 56% | 5 | 31 |
+| through 53% > **to origin 84%** | 45 | 284 |
+
+#### 4h swings
+
+**First touch of 0.62** (253 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 45% > **to 0.5 73%** > new ext 35% | 11 | 29 |
+| rejects 45% > **to 0.5 73%** > **to 0.705 65%** > **0.705 breaks 89%** | 19 | 48 |
+| rejects 45% > **to 0.5 73%** > **to 0.705 65%** > **0.705 holds 11%** | 2 | 6 |
+| rejects 45% > to 0.705 27% > **0.705 breaks 90%** | 11 | 27 |
+| rejects 45% > to 0.705 27% > **0.705 holds 10%** | 1 | 3 |
+| through 55% > **to 0.5 17%** > **new ext 8%** | 1 | 2 |
+| through 55% > **to 0.5 17%** > **to 0.705 92%** > **0.705 breaks 77%** | 7 | 17 |
+| through 55% > **to 0.5 17%** > **to 0.705 92%** > **0.705 holds 23%** | 2 | 5 |
+| through 55% > **to 0.705 83%** > **0.705 breaks 89%** | 41 | 103 |
+| through 55% > **to 0.705 83%** > **0.705 holds 11%** | 5 | 13 |
+
+**First touch of 0.705** (242 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 31% > **to 0.5 68%** > new ext 40% | 8 | 20 |
+| rejects 31% > **to 0.5 68%** > to 0.79 60% > **0.79 breaks 93%** | 12 | 28 |
+| rejects 31% > **to 0.5 68%** > to 0.79 60% > **0.79 holds 7%** | 1 | 2 |
+| rejects 31% > to 0.79 32% > **0.79 breaks 79%** | 8 | 19 |
+| rejects 31% > to 0.79 32% > **0.79 holds 21%** | 2 | 5 |
+| **through 69%** > **to 0.5 12%** > new ext 50% | 4 | 10 |
+| **through 69%** > **to 0.5 12%** > to 0.79 50% > **0.79 breaks 70%** | 3 | 7 |
+| **through 69%** > **to 0.5 12%** > to 0.79 50% > 0.79 holds 30% | 1 | 3 |
+| **through 69%** > **to 0.79 88%** > **0.79 breaks 78%** | 47 | 116 |
+| **through 69%** > **to 0.79 88%** > **0.79 holds 22%** | 13 | 32 |
+
+**First touch of 0.79** (231 touches)
+
+| path (each step: % of the step before) | % of touches | n |
+|---|---:|---:|
+| rejects 43% > to 0.5 56% > **new ext 61%** | 15 | 34 |
+| rejects 43% > to 0.5 56% > to origin 39% | 9 | 22 |
+| rejects 43% > to origin 44% | 19 | 44 |
+| through 57% > to 0.5 25% > new ext 39% | 6 | 13 |
+| through 57% > to 0.5 25% > **to origin 61%** | 9 | 20 |
+| through 57% > **to origin 75%** | 43 | 98 |
 

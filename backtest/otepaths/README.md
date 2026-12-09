@@ -6,10 +6,11 @@ rejection, retests, candle cues, against a random-walk baseline. Report: doc/OTE
 
 	python3 otepaths.py MNQ.m1.csv out          # legs and their level events, out/legs_*.pkl (~1 min)
 	python3 analyze.py MNQ.m1.csv out > tables.md   # tables, and out/levelscan.png (~1 min)
+	python3 tree.py out ../../doc/OTE-paths-tree > trees.md   # path diagrams and their tables
 
 The csv is the untracked MNQ.m1.*.csv in tvsrc (time_utc_close;open;high;low;close;volume). Needs
 numpy, pandas, matplotlib. The report is doc/OTE-paths-report.md with tables.md pasted as its
-appendix and out/levelscan.png as doc/OTE-paths-levelscan.png; md2pdf makes the PDF.
+appendix (trees.md too) and out/levelscan.png as doc/OTE-paths-levelscan.png; md2pdf makes the PDF.
 
 Result: the levels hold exactly as often as a random walk from the same distance, (y - x) / y; no
 candle cue beats that baseline.
