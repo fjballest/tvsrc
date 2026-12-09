@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 557ad88ae13a65b738185a53c96a6cd2),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 3d422ec815f6590f31f03579730c18fc),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -234,7 +234,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private const string TagPfx = "ICTlv_";
 
 		private TimeZoneInfo platformTz, targetTz;
-		private bool useUS, tfok, rectOn, preOn;
+		private bool useUS, tfok, fcok, rectOn, preOn;
 		private int tfsecs, rdx;
 
 		private ZI market, premarket;
@@ -559,6 +559,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			else if (bp.BarsPeriodType == BarsPeriodType.Second)
 				tfsecs = bp.Value;
 			tfok = tfsecs > 0 && tfsecs <= 3600;
+			// [FC] flat candles also on h4 charts (the h4 flats there are the chart's own candles)
+			fcok = tfsecs > 0 && tfsecs <= 14400;
 			rectOn = DoRect && tfsecs < 3600 && !(NoLowRects && tfsecs < 900 && tfsecs <= RectMinTf * 60);
 			preOn = DoPremarket && tfsecs <= 300;
 			rdx = tfsecs <= 60 ? 4 : 2;
@@ -765,8 +767,25 @@ namespace NinjaTrader.NinjaScript.Indicators
 				sesO = Open[0];
 				sesT0 = Time[0];
 			}
+			if (!winSet)
+			{
+				// processing window: history is limited for speed (as in Pine)
+				DateTime last = BarsArray[0].GetTime(BarsArray[0].Count - 1);
+				winStart = last.AddDays(-(Math.Max(NDays, NGaps) + 5) * 1.5);
+				winSet = true;
+			}
 			if (!tfok)
+			{
+				// [FC] above 1h (h4 charts) only the flat candles
+				if (fcok && DoFlat && CurrentBar >= 1)
+				{
+					bool fcWin = Time[0] >= winStart;
+					FcBar(fcWin);
+					if (fcWin && (State == State.Realtime || CurrentBar >= Count - 2))
+						FcDraw();
+				}
 				return;
+			}
 
 			barTz = ToTz(Time[0].AddSeconds(-tfsecs));   // bar open time in the target time zone
 			tsec = (int)barTz.TimeOfDay.TotalSeconds;
@@ -780,13 +799,6 @@ namespace NinjaTrader.NinjaScript.Indicators
 				return;
 			}
 
-			if (!winSet)
-			{
-				// processing window: history is limited for speed (as in Pine)
-				DateTime last = BarsArray[0].GetTime(BarsArray[0].Count - 1);
-				winStart = last.AddDays(-(Math.Max(NDays, NGaps) + 5) * 1.5);
-				winSet = true;
-			}
 			bool inWin = Time[0] >= winStart;
 			bool finalBar = inWin && (State == State.Realtime || CurrentBar >= Count - 2);
 
@@ -2838,7 +2850,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		// when the chart's own flats are on.
 		private void FcHtfBar(int k, int sec, bool on)
 		{
-			if (!DoFlat || !on || !tfok || CurrentBars[k] < 0 || sec < tfsecs || (sec == tfsecs && FcSelf))
+			if (!DoFlat || !on || !fcok || CurrentBars[k] < 0 || sec < tfsecs || (sec == tfsecs && FcSelf))
 				return;
 			DateTime tc = Times[k][0];
 			DateTime t0 = tc.AddSeconds(-sec + tfsecs);

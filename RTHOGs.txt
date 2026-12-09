@@ -316,6 +316,8 @@ float fctol = fctolIn * sizeK
 int tfsecs = timeframe.in_seconds()
 int tfms = tfsecs * 1000
 bool tfok = tfsecs <= 3600
+// [FC] flat candles also on h4 charts (the h4 flats there are the chart's own candles)
+bool fcok = tfsecs <= 14400
 // [SES] no session rectangles on 1H and above
 bool rectOn = dorect and tfsecs < 3600 and not (nolowrects and tfsecs < 900
      and tfsecs <= timeframe.in_seconds(rectmintf))
@@ -2098,7 +2100,7 @@ fcDraw() =>
             f.lb.set_text(txt)
     true
 
-if inWin and tfok and doflat
+if inWin and fcok and doflat
     if fcself and barstate.isconfirmed
         fcFlag(timeframe.period, open, high, low, close, time, time)
     fcHTF("15", fcm15)
@@ -2505,6 +2507,9 @@ zLevels(array<Zone> arr, int nbh0, int nbl0) =>
 var table tbl = table.new(position.top_right, 1, 4, bgcolor = transparent)
 
 
+if finalBar and fcok and doflat
+    fcDraw()
+
 if finalBar and tfok
     if doreh and dodaylbl and dodmaxmin
         markRel(days, reltol * nz(datr, 0.0))
@@ -2571,8 +2576,6 @@ if finalBar and tfok
         if doeqd
             drawEq(hpvD, true, " D", attL(eqhcol, 1))
             drawEq(lpvD, false, " D", attL(eqlcol, 1))
-    if doflat
-        fcDraw()
     if doyday
         drawY(ydoln, ydt, ydo, "PDO")
         drawY(ydcln, ydtc, ydc, "PDC")

@@ -79,7 +79,8 @@ bool doeqhl = input.bool(true, "EQH / EQL", group = G_EN, inline = "en1",
 bool doflat = input.bool(true, "Flat candles", group = G_EN, inline = "en5",
      tooltip = "Candles with a flat top (no upper wick, within a tolerance) or a flat bottom, on the chart, m15, "
      + "h1 and h4 (Flat Candles): price usually comes back to take them. Each one is marked on its candle and "
-     + "at the right margin, labeled Flat with an arrow (down for a flat top), until price takes it.")
+     + "at the right margin, labeled Flat with an arrow (down for a flat top), until price takes it. Also on "
+     + "h4 charts, where most other levels are off.")
 bool dondog = false
 bool donwog = false
 bool dorthog = false
@@ -353,6 +354,8 @@ float fctol = fctolIn * sizeK
 int tfsecs = timeframe.in_seconds()
 int tfms = tfsecs * 1000
 bool tfok = tfsecs <= 3600
+// [FC] flat candles also on h4 charts (the h4 flats there are the chart's own candles)
+bool fcok = tfsecs <= 14400
 // [SES] no session rectangles on 1H and above
 bool rectOn = dorect and tfsecs < 3600 and not (nolowrects and tfsecs < 900
      and tfsecs <= timeframe.in_seconds(rectmintf))
@@ -2200,7 +2203,7 @@ fcDraw() =>
             f.lb.set_text(txt)
     true
 
-if inWin and tfok and doflat
+if inWin and fcok and doflat
     if fcself and barstate.isconfirmed
         fcFlag(timeframe.period, open, high, low, close, time, time)
     fcHTF("15", fcm15)
@@ -2614,6 +2617,9 @@ if domacrobg and tfok and tfsecs < 900  // not on 15m and above
             break
 bgcolor(inMacro ? attL(macrobgcolor, 1) : na)
 
+if finalBar and fcok and doflat
+    fcDraw()
+
 if finalBar and tfok
     if doreh and dodaylbl and dodmaxmin
         markRel(days, reltol * nz(datr, 0.0))
@@ -2680,8 +2686,6 @@ if finalBar and tfok
         if doeqd
             drawEq(hpvD, true, " D", attL(eqhcol, 1))
             drawEq(lpvD, false, " D", attL(eqlcol, 1))
-    if doflat
-        fcDraw()
     if doyday
         drawY(ydoln, ydt, ydo, "PDO")
         drawY(ydcln, ydtc, ydc, "PDC")

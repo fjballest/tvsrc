@@ -18,6 +18,7 @@ Every object is placed with `xloc.bar_time`, so lines and labels survive timefra
 | EQH / EQL | Unswept equal highs and lows from the chart timeframe and from daily swings | 1h or lower |
 | Months | High, low and close of the last three months | 1h or lower |
 | Status table | Active session, macro and silver bullet names, object cap warning | 1h or lower |
+| Flat candles | Untaken flat tops and bottoms of m15, h1, h4 (and chart) candles | 4h or lower |
 
 ## Platform setup
 
@@ -113,7 +114,7 @@ Pine runs the whole script once per historical bar and once per realtime tick, s
 
 **Processing window.** `winEnd` is `timenow`. (The former "compute for historic data use" option read the visible range, which makes TradingView rerun the script on every scroll or zoom; it was removed.) `spanMs` is 1.5 times the number of days covered by the larger of `ndaysEff` and `ngapsEff`, plus a margin. `inWin` is true for bars between the two, and `finalBar` is true on the last of them (`barstate.islast`). Bars outside the window cost almost nothing.
 
-**Gates.** `tfok` (chart timeframe of 1h or lower) guards almost everything. `preOn` also requires 5m or lower and `rthOk` 15m or lower, so a module silently stops at coarser timeframes.
+**Gates.** `tfok` (chart timeframe of 1h or lower) guards almost everything; the flat candles use `fcok` (4h or lower) instead, so a 4h chart shows its h4 flats. `preOn` also requires 5m or lower and `rthOk` 15m or lower, so a module silently stops at coarser timeframes.
 
 **Initialisation.** The two `barstate.isfirst` blocks build the `ZoneInfo` windows, the macro and silver bullet arrays and the status table.
 
@@ -165,7 +166,7 @@ With `doeq3`, 3-candle swings (`ta.pivothigh` / `ta.pivotlow` with one bar on ea
 
 ### Flat candles
 
-`[FC]`, switch `doflat`. A flat top (bottom) is a candle whose high (low) is within `fctol` points (NQ scaled, 0 by default) of its body. `fcHTF(tf, on)` calls `request.security` only when the time frame is on and not below the chart's, for the previous HTF bar with `lookahead_on` (`[1]`), so an m15 / h1 / h4 candle is seen on the first chart bar after it and nothing repaints; with `fcself` the chart candle is flagged at its own (confirmed) bar. `fcFlag` tests the candle and `fcAdd` adds a `FlatC` (price, candle open time `t0`, last chart bar time `t1`, time frame seconds and name, side): a flat within `fctol` of an untaken one on the same side replaces it when its time frame is higher, and is dropped otherwise; at most `fcmax` per side are kept (oldest dropped). The line on the candle (`cl`) is drawn when the flat is added. `fcTake` removes the flats the bar takes (`cH` above a top, `cL` below a bottom); with `fckeep` the last N stay as their `cl` line, ended at the taking bar, one rank fainter. On the last bar `fcDraw` draws the margin line (`fcback` bars back to `tright(xoff)`) and the bold label "Flat ↓ h1" / "Flat ↑ m15". Flats are rank 0. Budget: `4 * fcmax + fckeep` lines, `2 * fcmax` labels. Ports: Ninja `IFlat`, `FcHtfBar` (extra 60 and 240 minute series, the 15 minute one shared; flats wait in `fcPend` for the next chart bar), `FcBar`, `FcDraw`; Tradovate `fcStep` (m15 / h1 / h4 candles built from the chart bars from the trading day start), `fcAdd`, drawing in `render`.
+`[FC]`, switch `doflat`. A flat top (bottom) is a candle whose high (low) is within `fctol` points (NQ scaled, 0 by default) of its body. `fcHTF(tf, on)` calls `request.security` only when the time frame is on and not below the chart's, for the previous HTF bar with `lookahead_on` (`[1]`), so an m15 / h1 / h4 candle is seen on the first chart bar after it and nothing repaints; with `fcself` the chart candle is flagged at its own (confirmed) bar. The flat code is gated by `fcok` (chart of 4h or lower), not `tfok`, and `fcDraw` runs in its own last-bar block. `fcFlag` tests the candle and `fcAdd` adds a `FlatC` (price, candle open time `t0`, last chart bar time `t1`, time frame seconds and name, side): a flat within `fctol` of an untaken one on the same side replaces it when its time frame is higher, and is dropped otherwise; at most `fcmax` per side are kept (oldest dropped). The line on the candle (`cl`) is drawn when the flat is added. `fcTake` removes the flats the bar takes (`cH` above a top, `cL` below a bottom); with `fckeep` the last N stay as their `cl` line, ended at the taking bar, one rank fainter. On the last bar `fcDraw` draws the margin line (`fcback` bars back to `tright(xoff)`) and the bold label "Flat ↓ h1" / "Flat ↑ m15". Flats are rank 0. Budget: `4 * fcmax + fckeep` lines, `2 * fcmax` labels. Ports: Ninja `IFlat`, `FcHtfBar` (extra 60 and 240 minute series, the 15 minute one shared; flats wait in `fcPend` for the next chart bar), `FcBar`, `FcDraw`; Tradovate `fcStep` (m15 / h1 / h4 candles built from the chart bars from the trading day start), `fcAdd`, drawing in `fcDraw` (from `render`, or `renderFc` on charts above 1h); above 1h the Ninja `OnBarUpdate` runs only `FcBar` / `FcDraw`.
 
 ### Months
 

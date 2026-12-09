@@ -18,7 +18,7 @@ On a chart of 1 hour or lower, ICTlevels can draw:
 | NDOG / NWOG | New day and new week opening gaps, optionally combined when they sit at similar prices | 1h or lower |
 | RTHOG | Regular trading hours opening gap: settlement, open, CE, quadrants and standard deviations | 15m or lower |
 | EQH / EQL | Unswept equal highs and lows from chart swings and from daily swings | 1h or lower |
-| Flat candles | Untaken flat tops and bottoms (no wick) of m15, h1 and h4 candles (optionally the chart's) | 1h or lower |
+| Flat candles | Untaken flat tops and bottoms (no wick) of m15, h1 and h4 candles (optionally the chart's) | 4h or lower |
 | Status table | Active session, macro and silver bullet names, object cap note | 1h or lower |
 
 On 2h, 4h, daily or higher charts the indicator draws nothing.
@@ -48,7 +48,8 @@ ICTgaps is also split in three, one kind of gap each, each with its own 500 obje
 | 1m to 5m | Everything, including the premarket range. Session rectangles are hidden by default at 5m and below. |
 | 6m to 15m | Everything except the premarket range. RTHOG is still drawn. |
 | 16m to 1h | Day, week, month, TGIF, sessions, NDOG/NWOG, EQH/EQL and the table. No premarket range, no RTHOG. |
-| Above 1h | Nothing. |
+| 2h to 4h | Only the flat candles (h4 ones on a 4h chart). |
+| Above 4h | Nothing. |
 
 5. Leave the defaults on for a first look. On 5m or lower charts the default settings keep 46 days instead of 60 (see section 7); no cap warning is shown for that.
 
@@ -272,7 +273,7 @@ A flat top is a candle with no upper wick: its high is at its body top (the high
 - a short line on the candle itself, at the flat price, from the candle's first to its last chart bar;
 - a short line from a few bars before the last bar ("margin segment: bars back", 3) to the right margin, with a bold label: **Flat ↓ h1** for a flat top (green), **Flat ↑ m15** for a flat bottom (red). The arrow shows where the level sits, and the name is the candle's time frame.
 
-They look at m15, h1 and h4 candles by default, and optionally at the chart's own candles ("chart"). Time frames below the chart's are skipped. A candle is used once it has closed: an m15, h1 or h4 candle on the first chart bar after it (nothing repaints), a chart candle at its close. When a higher time frame candle is flat at the price of an untaken flat on the same side (within the tolerance), as when the last m15 of a flat h1 candle is flat too, the level is shown once, as the higher time frame one.
+They look at m15, h1 and h4 candles by default, and optionally at the chart's own candles ("chart"). Time frames below the chart's are skipped. Flats are also drawn on charts up to 4h (only the h4 ones on a 4h chart), where the other levels are off. A candle is used once it has closed: an m15, h1 or h4 candle on the first chart bar after it (nothing repaints), a chart candle at its close. When a higher time frame candle is flat at the price of an untaken flat on the same side (within the tolerance), as when the last m15 of a flat h1 candle is flat too, the level is shown once, as the higher time frame one.
 
 A flat is **taken** when price trades beyond it: a higher high than a flat top, a lower low than a flat bottom. Taken flats are removed, unless "keep taken" is above 0: then the last N taken ones stay as a line from their candle to the bar that took them, one rank fainter. The 5 most recent untaken flats per side are drawn ("untaken per side").
 
@@ -592,7 +593,7 @@ To stay fast, the script processes only a window of recent history: about 1.5 ti
 
 ## 8. Troubleshooting and FAQ
 
-**Nothing is drawn.** The chart timeframe is above 1 hour. Use 1h or lower.
+**Nothing is drawn.** The chart timeframe is above 1 hour: only the flat candles are drawn up to 4h, and nothing above. Use 1h or lower.
 
 **The premarket range is missing.** It needs 5m or lower and "PMKT range" on in Enable / Filter. Quadrants and deviations are drawn only when the range is large enough (over 200 points for quadrants and over 50 points for deviations with the defaults); otherwise only the Pre-mkt high and low lines are shown, without the red PMKT hi / lo lines.
 

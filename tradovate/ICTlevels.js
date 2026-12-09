@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 557ad88ae13a65b738185a53c96a6cd2). Parameter names are the Pine variable names and the
+ *   (md5 3d422ec815f6590f31f03579730c18fc). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -715,9 +715,9 @@ class ICTlevels {
             local = [];
         }
         let items = local;
-        if (last && this.ctx.tfok) {
+        if (last && (this.ctx.tfok || this.ctx.fcok)) {
             try {
-                items = local.concat(this.render(i));
+                items = local.concat(this.ctx.tfok ? this.render(i) : this.renderFc(i));
             } catch (e) {
                 items = local;
             }
@@ -748,6 +748,8 @@ class ICTlevels {
         }
         const tfsecs = C.tfFixed || S.tfInf || 60;
         const tfok = tfsecs <= 3600;
+        // [FC] flat candles also on h4 charts (the h4 flats there are the chart's own candles)
+        const fcok = tfsecs <= 14400;
         const rectOn = P.dorect && tfsecs < 3600 && !(P.nolowrects && tfsecs < 900 && tfsecs <= P.rectmintf * 60);
         const preOn = P.dopremarket && tfsecs <= 300;
         const rdx = tfsecs <= 60 ? 4 : 2;
@@ -758,7 +760,7 @@ class ICTlevels {
         const dowPrev = pv ? pv.dow : dow;
         const newDay = dow !== dowPrev;
         const newWeek = (dow === SUN && dowPrev !== SUN) || (dow === MON && dowPrev === FRI);
-        const ctx = this.ctx = { i, t, open, high, low, close, tfsecs, tfms: tfsecs * 1000, tfok, rectOn,
+        const ctx = this.ctx = { i, t, open, high, low, close, tfsecs, tfms: tfsecs * 1000, tfok, fcok, rectOn,
             preOn, rdx, tsec, dow, p };
 
         // ---------------- day and month bars built from the chart (request.security replacement)
@@ -1193,7 +1195,7 @@ class ICTlevels {
         }
 
         // ---------------- [FC] flat candles
-        if (tfok && P.doflat) {
+        if (fcok && P.doflat) {
             this.fcStep(i, open, high, low, close, tfsecs, dkey, p, pv);
         }
 
@@ -1517,6 +1519,31 @@ class ICTlevels {
         }
     }
 
+    // on the last bar of a chart above 1h (h4): only the flat candles
+    renderFc(i) {
+        const G = new Gfx();
+        if (this.P.doflat) {
+            this.fcDraw(G, i);
+        }
+        return G.items();
+    }
+
+    // flat candles: on the candle, and from fcback bars back to the margin label; taken ones kept
+    fcDraw(G, i) {
+        const S = this.S, P = this.P;
+        const xr = i + P.xoff;      // tright(xoff)
+        const sz = FONT[P.fclblsize] || 12, w = attW(P, P.fcwid, 0);
+        for (const f of S.fcs) {
+            const col = attL(P, f.top ? P.fctopcol : P.fcbotcol, 0);
+            G.line(f.i0, f.i1, f.p, col, P.fcsty, w);
+            G.line(i - P.fcback, xr, f.p, col, P.fcsty, w);
+            G.text(xr, f.p, (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, col, sz, true);
+        }
+        for (const f of S.fcTaken) {
+            G.line(f.i0, f.i1, f.p, attL(P, f.top ? P.fctopcol : P.fcbotcol, 1), P.fcsty, w);
+        }
+    }
+
     render(i) {
         const S = this.S, C = this.C, P = this.P, c = this.ctx;
         const G = new Gfx();
@@ -1773,18 +1800,9 @@ class ICTlevels {
             }
         }
 
-        // ---- [FC] flat candles: on the candle, and from fcback bars back to the margin label; taken ones kept
+        // ---- [FC] flat candles
         if (P.doflat) {
-            const sz = fs(P.fclblsize), w = attW(P, P.fcwid, 0);
-            for (const f of S.fcs) {
-                const col = attL(P, f.top ? P.fctopcol : P.fcbotcol, 0);
-                G.line(f.i0, f.i1, f.p, col, P.fcsty, w);
-                G.line(i - P.fcback, xr, f.p, col, P.fcsty, w);
-                G.text(xr, f.p, (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, col, sz, true);
-            }
-            for (const f of S.fcTaken) {
-                G.line(f.i0, f.i1, f.p, attL(P, f.top ? P.fctopcol : P.fcbotcol, 1), P.fcsty, w);
-            }
+            this.fcDraw(G, i);
         }
 
         // ---- [YDAY] yesterday's open and close: the previous day bar (trading day), from that bar (open) and from
