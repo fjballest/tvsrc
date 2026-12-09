@@ -31,6 +31,11 @@ that answer the questions.
   to 5m arms, from 0.5 back after touching 0.79 the extreme comes first only 37-45% of the time (walk:
   50%). The leg has become a range.
 
+- **The HTF path does not change it**: LTF touches behave the same whatever the HTF leg is doing
+  (with or against it, HTF at or past any level, HTF candle through or rejecting).
+- **No setup built from the paths has an edge** before costs; after costs they all lose on the small
+  timeframes.
+
 What this means for trading OTE: an entry at a level x with the stop at y and the target at the
 extreme wins about (y - x) / y of the time, which is exactly break even before costs (e.g. 0.79 entry,
 stop at the origin, target the extreme: wins 1 in 5 at about 1:4). The edge has to come from
@@ -229,6 +234,103 @@ every tree are in the appendix.
 ![4h swings, 0.705](OTE-paths-tree-240_10_3-0.705.png)
 
 ![4h swings, 0.79](OTE-paths-tree-240_10_3-0.79.png)
+
+## HTF context: does the HTF path change the LTF path?
+
+Each fresh LTF level touch is tagged with the live HTF leg at that minute (the most recently confirmed
+HTF swing whose path has not ended) and that leg's last closed HTF candle:
+
+- **with / against**: the LTF leg points the same way as the HTF leg (an LTF new extreme heads for
+  the HTF extreme) or the other way (an LTF new extreme takes the HTF retracement deeper).
+- **HTF state**: the deepest HTF level touched so far and whether the last HTF candle closed through
+  it (the HTF probable path: the next level, deeper) or back above it (rejecting it).
+- **HTF path backs it / opposes it**: an HTF "through" backs the LTF legs against the HTF leg
+  (their new extreme is the HTF going deeper) and opposes the ones with it; an HTF rejection, or no
+  HTF level yet, backs the LTF legs with the HTF leg.
+
+LTF hold rate (new LTF extreme before the next LTF level) against the LTF rate over all touches at the
+same level (expected), with z = difference / standard error:
+
+| LTF / HTF | n backs | hold | exp | diff | z | n opposes | hold | exp | diff | z |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1m arms / 15m swings | 90778 | 15 | 15 | +0.1 | +0.8 | 89650 | 15 | 15 | -0.1 | -0.9 |
+| 5m arms / 1h swings | 15875 | 15 | 15 | +0.5 | +1.9 | 16275 | 14 | 15 | -0.5 | -1.7 |
+| 15m swings / 1h swings | 4074 | 15 | 15 | +0.7 | +1.4 | 5350 | 14 | 15 | -0.5 | -1.0 |
+| 15m swings / 4h swings | 4066 | 14 | 15 | -0.2 | -0.4 | 4346 | 14 | 15 | -0.2 | -0.3 |
+| 1h swings / 4h swings | 1005 | 14 | 14 | +0.2 | +0.2 | 1193 | 14 | 14 | +0.2 | +0.2 |
+
+
+**The HTF path does not change the LTF odds**: the differences are under one point with |z| < 2 for
+every pair, and no HTF state in the detailed tables (appendix) moves the LTF hold rate beyond its
+noise. The graphs show LTF hold minus expected for each HTF state, with two standard errors; the
+trees after them are the LTF 0.705 path trees split by whether the HTF path backs or opposes the LTF
+move: they look the same.
+
+![LTF 1m arms by 15m swings state](OTE-paths-htf-1_3_3-15_10_3.png)
+
+![LTF 5m arms by 1h swings state](OTE-paths-htf-5_3_3-60_10_3.png)
+
+![LTF 15m swings by 1h swings state](OTE-paths-htf-15_10_3-60_10_3.png)
+
+![LTF 15m swings by 4h swings state](OTE-paths-htf-15_10_3-240_10_3.png)
+
+![LTF 1h swings by 4h swings state](OTE-paths-htf-60_10_3-240_10_3.png)
+
+### LTF 0.705 trees by HTF path (1m arms in 15m swings, 15m swings in 1h and 4h swings)
+
+![LTF 1m arms 0.705, HTF path backs it](OTE-paths-htf-1_3_3-15_10_3-backs.png)
+
+![LTF 1m arms 0.705, HTF path opposes it](OTE-paths-htf-1_3_3-15_10_3-opposes.png)
+
+![LTF 15m swings 0.705, HTF path backs it](OTE-paths-htf-15_10_3-60_10_3-backs.png)
+
+![LTF 15m swings 0.705, HTF path opposes it](OTE-paths-htf-15_10_3-60_10_3-opposes.png)
+
+![LTF 15m swings 0.705, HTF path backs it](OTE-paths-htf-15_10_3-240_10_3-backs.png)
+
+![LTF 15m swings 0.705, HTF path opposes it](OTE-paths-htf-15_10_3-240_10_3-opposes.png)
+
+## A setup from the paths?
+
+The probable paths suggest three trades. Each was backtested on the fresh first touches, one trade
+per leg, exits at the level prices (a 1m candle that hits both: path order as in Method), 1 point
+cost per trade, with and without the HTF filter (only when the HTF path backs the trade):
+
+- **through**: the leg candle that first touches 0.705 closes beyond it without reaching 0.79: enter
+  deeper (short in an up leg) at its close, target 0.79 (or the origin), stop 0.62 or 0.5. The tree's
+  "through > to 0.79, 88-90%" path.
+- **back79**: 0.705 rejected, price moved away to 0.5: enter deeper at 0.5, target 0.79, stop at a new
+  extreme (or 0.25). The "rejects > to 0.5 > to 0.79" path (about 60%).
+- **rej79**: the candle that first touches 0.79 closes back above 0.705: enter with the leg at its
+  close, target the extreme, stop at the origin.
+
+Gross R per trade (before costs) for each setup and leg type:
+
+| legs | thr 79/62 | thr 79/50 | thr O/50 | b79 /0 | b79 /25 | rej79 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | -0.165 | -0.087 | -0.046 | -0.009 | -0.023 | -0.023 |
+| 3m arms | -0.049 | -0.010 | -0.039 | +0.036 | +0.036 | -0.012 |
+| 5m arms | -0.083 | -0.011 | -0.029 | +0.007 | +0.008 | -0.013 |
+| 5m swings | -0.058 | -0.006 | -0.028 | +0.018 | +0.041 | -0.053 |
+| 15m swings | -0.021 | +0.015 | -0.016 | +0.004 | -0.025 | -0.073 |
+| 1h swings | +0.057 | +0.026 | +0.089 | +0.065 | +0.008 | +0.029 |
+
+
+**No setup has an edge.** Gross results are within a few hundredths of R of zero, as the walk
+predicts: the probable paths are probable because their targets are close and their stops far
+(e.g. "through > 0.79" wins 70-80% with a 0.5 stop but risks three times what it makes). After a 1
+point cost every small-timeframe version loses, the 1m arms badly (the cost is a large part of a
+3-6 point risk).
+
+The closest to a candidate is **back79 with the HTF filter** on 3m-15m: positive in points (PF
+1.13-1.23) but not in R (the points come from a few big legs), and the best cell by year and session
+(15m swings) is up in 2022-2025 and down in 2026, positive only in NY PM, chosen after looking. Not
+a setup to trade on the levels alone; at most a hypothesis to test together with an FVG / IFVG at
+the level and a liquidity target (see `backtest/oterel`, whose NY AM 3m pocket is the only edge found
+so far).
+
+All the setup tables (every leg type, with and without the HTF filter, by year and session) are in
+the appendix.
 
 ## Candle cues
 
@@ -860,4 +962,418 @@ Each step: % of the step before (bold: over 60% or under 25%); then the share of
 | through 57% > to 0.5 25% > new ext 39% | 6 | 13 |
 | through 57% > to 0.5 25% > **to origin 61%** | 9 | 20 |
 | through 57% > **to origin 75%** | 43 | 98 |
+
+### HTF context tables
+
+#### LTF 1m arms, HTF 15m swings
+
+180428 LTF touches with a live HTF leg. Hold %, expected %, diff (points), z.
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| all | 180428 | 15 | 15 | -0.0 | -0.1 |
+| LTF leg with HTF leg | 87888 | 15 | 15 | +0.2 | +1.9 |
+| LTF leg against HTF leg | 92540 | 14 | 15 | -0.2 | -2.0 |
+| HTF path backs it | 90778 | 15 | 15 | +0.1 | +0.8 |
+| HTF path opposes it | 89650 | 15 | 15 | -0.1 | -0.9 |
+
+By where the HTF close is, and which way the LTF leg points:
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF < 0.5 | 64972 | 15 | 15 | +0.0 | +0.2 |
+| with, HTF 0.5-0.62 | 10109 | 15 | 15 | +0.7 | +2.0 |
+| with, HTF OTE 0.62-0.79 | 9131 | 15 | 15 | +0.7 | +1.9 |
+| with, HTF > 0.79 | 3676 | 16 | 15 | +1.2 | +2.1 |
+| against, HTF < 0.5 | 64713 | 15 | 15 | -0.1 | -1.1 |
+| against, HTF 0.5-0.62 | 11903 | 14 | 15 | -0.4 | -1.1 |
+| against, HTF OTE 0.62-0.79 | 11198 | 14 | 15 | -0.7 | -2.1 |
+| against, HTF > 0.79 | 4726 | 15 | 15 | +0.0 | +0.1 |
+
+By the HTF tree step (deepest HTF level so far, its candle through or rejecting):
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF no level yet | 42407 | 15 | 15 | +0.2 | +1.1 |
+| with, HTF 0.5 through | 2198 | 16 | 15 | +1.0 | +1.4 |
+| with, HTF 0.5 rejects | 11451 | 15 | 15 | +0.3 | +0.9 |
+| with, HTF 0.62 through | 661 | 16 | 15 | +1.4 | +1.0 |
+| with, HTF 0.62 rejects | 7599 | 15 | 15 | +0.0 | +0.0 |
+| with, HTF 0.705 through | 597 | 16 | 15 | +0.9 | +0.6 |
+| with, HTF 0.705 rejects | 7124 | 14 | 15 | -0.4 | -1.0 |
+| with, HTF 0.79 through | 3676 | 16 | 15 | +1.2 | +2.1 |
+| with, HTF 0.79 rejects | 12175 | 15 | 15 | +0.3 | +0.9 |
+| against, HTF no level yet | 44104 | 14 | 15 | -0.3 | -1.6 |
+| against, HTF 0.5 through | 3239 | 14 | 15 | -0.5 | -0.8 |
+| against, HTF 0.5 rejects | 11332 | 15 | 15 | -0.0 | -0.0 |
+| against, HTF 0.62 through | 1062 | 15 | 15 | +0.5 | +0.4 |
+| against, HTF 0.62 rejects | 7862 | 14 | 15 | -0.4 | -1.0 |
+| against, HTF 0.705 through | 992 | 12 | 15 | -2.6 | -2.3 |
+| against, HTF 0.705 rejects | 7156 | 15 | 15 | +0.1 | +0.1 |
+| against, HTF 0.79 through | 4729 | 15 | 15 | +0.0 | +0.0 |
+| against, HTF 0.79 rejects | 12064 | 14 | 15 | -0.3 | -1.0 |
+
+By LTF level, HTF path backing or opposing the LTF move: hold % (n)
+
+|  | 0.5 | 0.62 | 0.705 | 0.79 |
+|---|---:|---:|---:|---:|
+| HTF path backs it | 19 (15088) | 11 (22078) | 10 (25976) | 20 (27636) |
+| HTF path opposes it | 19 (14500) | 11 (21652) | 10 (25851) | 19 (27647) |
+| all touches | 19 | 11 | 10 | 20 |
+
+#### LTF 5m arms, HTF 1h swings
+
+32150 LTF touches with a live HTF leg. Hold %, expected %, diff (points), z.
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| all | 32150 | 15 | 15 | +0.0 | +0.1 |
+| LTF leg with HTF leg | 15101 | 15 | 15 | +0.4 | +1.2 |
+| LTF leg against HTF leg | 17049 | 14 | 15 | -0.3 | -1.0 |
+| HTF path backs it | 15875 | 15 | 15 | +0.5 | +1.9 |
+| HTF path opposes it | 16275 | 14 | 15 | -0.5 | -1.7 |
+
+By where the HTF close is, and which way the LTF leg points:
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF < 0.5 | 11132 | 15 | 15 | +0.6 | +1.8 |
+| with, HTF 0.5-0.62 | 1716 | 14 | 15 | -0.9 | -1.1 |
+| with, HTF OTE 0.62-0.79 | 1561 | 15 | 15 | +0.4 | +0.4 |
+| with, HTF > 0.79 | 692 | 15 | 15 | -0.2 | -0.2 |
+| against, HTF < 0.5 | 11744 | 14 | 15 | -0.5 | -1.6 |
+| against, HTF 0.5-0.62 | 2124 | 15 | 15 | +0.3 | +0.5 |
+| against, HTF OTE 0.62-0.79 | 2147 | 14 | 15 | -0.6 | -0.8 |
+| against, HTF > 0.79 | 1034 | 17 | 15 | +1.9 | +1.8 |
+
+By the HTF tree step (deepest HTF level so far, its candle through or rejecting):
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF no level yet | 6950 | 16 | 15 | +1.0 | +2.3 |
+| with, HTF 0.5 through | 329 | 16 | 15 | +0.6 | +0.3 |
+| with, HTF 0.5 rejects | 2008 | 14 | 15 | -0.6 | -0.7 |
+| with, HTF 0.62 through | 93 | 19 | 15 | +4.4 | +1.2 |
+| with, HTF 0.62 rejects | 1314 | 14 | 15 | -0.5 | -0.5 |
+| with, HTF 0.705 through | 155 | 10 | 15 | -4.4 | -1.5 |
+| with, HTF 0.705 rejects | 1366 | 15 | 15 | +0.3 | +0.3 |
+| with, HTF 0.79 through | 692 | 15 | 15 | -0.2 | -0.2 |
+| with, HTF 0.79 rejects | 2194 | 15 | 15 | +0.1 | +0.2 |
+| against, HTF no level yet | 7933 | 14 | 15 | -0.5 | -1.3 |
+| against, HTF 0.5 through | 638 | 16 | 15 | +0.9 | +0.6 |
+| against, HTF 0.5 rejects | 2032 | 15 | 15 | +0.4 | +0.6 |
+| against, HTF 0.62 through | 200 | 13 | 15 | -2.4 | -1.0 |
+| against, HTF 0.62 rejects | 1269 | 14 | 15 | -0.4 | -0.4 |
+| against, HTF 0.705 through | 171 | 21 | 15 | +5.9 | +2.2 |
+| against, HTF 0.705 rejects | 1424 | 14 | 15 | -1.2 | -1.3 |
+| against, HTF 0.79 through | 1034 | 17 | 15 | +1.9 | +1.8 |
+| against, HTF 0.79 rejects | 2348 | 14 | 15 | -0.9 | -1.3 |
+
+By LTF level, HTF path backing or opposing the LTF move: hold % (n)
+
+|  | 0.5 | 0.62 | 0.705 | 0.79 |
+|---|---:|---:|---:|---:|
+| HTF path backs it | 20 (2754) | 11 (3869) | 11 (4509) | 20 (4743) |
+| HTF path opposes it | 19 (2740) | 11 (3957) | 9 (4639) | 19 (4939) |
+| all touches | 19 | 11 | 10 | 19 |
+
+#### LTF 15m swings, HTF 1h swings
+
+9424 LTF touches with a live HTF leg. Hold %, expected %, diff (points), z.
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| all | 9424 | 15 | 15 | +0.1 | +0.2 |
+| LTF leg with HTF leg | 4127 | 15 | 15 | +0.3 | +0.5 |
+| LTF leg against HTF leg | 5297 | 15 | 15 | -0.1 | -0.3 |
+| HTF path backs it | 4074 | 15 | 15 | +0.7 | +1.4 |
+| HTF path opposes it | 5350 | 14 | 15 | -0.5 | -1.0 |
+
+By where the HTF close is, and which way the LTF leg points:
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF < 0.5 | 3239 | 16 | 15 | +0.9 | +1.4 |
+| with, HTF 0.5-0.62 | 498 | 12 | 14 | -1.6 | -1.0 |
+| with, HTF OTE 0.62-0.79 | 353 | 13 | 15 | -1.9 | -1.0 |
+| with, HTF > 0.79 | 37 | 11 | 15 | -3.9 | -0.7 |
+| against, HTF < 0.5 | 4185 | 14 | 15 | -0.3 | -0.6 |
+| against, HTF 0.5-0.62 | 566 | 14 | 15 | -0.7 | -0.5 |
+| against, HTF OTE 0.62-0.79 | 410 | 17 | 15 | +1.5 | +0.9 |
+| against, HTF > 0.79 | 136 | 18 | 15 | +3.4 | +1.1 |
+
+By the HTF tree step (deepest HTF level so far, its candle through or rejecting):
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF no level yet | 2010 | 16 | 15 | +0.9 | +1.2 |
+| with, HTF 0.5 through | 134 | 10 | 13 | -2.6 | -0.9 |
+| with, HTF 0.5 rejects | 637 | 15 | 14 | +1.0 | +0.8 |
+| with, HTF 0.62 through | 60 | 10 | 11 | -0.8 | -0.2 |
+| with, HTF 0.62 rejects | 438 | 11 | 13 | -1.6 | -1.0 |
+| with, HTF 0.705 through | 55 | 9 | 18 | -9.3 | -1.8 |
+| with, HTF 0.705 rejects | 347 | 16 | 16 | +0.2 | +0.1 |
+| with, HTF 0.79 through | 37 | 11 | 15 | -3.9 | -0.7 |
+| with, HTF 0.79 rejects | 409 | 15 | 15 | +0.8 | +0.5 |
+| against, HTF no level yet | 2818 | 15 | 15 | -0.1 | -0.1 |
+| against, HTF 0.5 through | 65 | 15 | 15 | +0.3 | +0.1 |
+| against, HTF 0.5 rejects | 653 | 14 | 15 | -1.0 | -0.8 |
+| against, HTF 0.62 through | 18 | 39 | 17 | +22.1 | +2.5 |
+| against, HTF 0.62 rejects | 501 | 13 | 15 | -1.3 | -0.8 |
+| against, HTF 0.705 through | 14 | 7 | 16 | -8.4 | -0.9 |
+| against, HTF 0.705 rejects | 378 | 15 | 15 | +0.4 | +0.2 |
+| against, HTF 0.79 through | 136 | 18 | 15 | +3.4 | +1.1 |
+| against, HTF 0.79 rejects | 714 | 15 | 15 | +0.0 | +0.0 |
+
+By LTF level, HTF path backing or opposing the LTF move: hold % (n)
+
+|  | 0.5 | 0.62 | 0.705 | 0.79 |
+|---|---:|---:|---:|---:|
+| HTF path backs it | 21 (911) | 11 (1006) | 10 (1109) | 21 (1048) |
+| HTF path opposes it | 19 (1138) | 12 (1399) | 9 (1415) | 17 (1398) |
+| all touches | 19 | 12 | 10 | 19 |
+
+#### LTF 15m swings, HTF 4h swings
+
+8412 LTF touches with a live HTF leg. Hold %, expected %, diff (points), z.
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| all | 8412 | 14 | 15 | -0.2 | -0.5 |
+| LTF leg with HTF leg | 3981 | 15 | 15 | -0.1 | -0.2 |
+| LTF leg against HTF leg | 4431 | 14 | 15 | -0.3 | -0.6 |
+| HTF path backs it | 4066 | 14 | 15 | -0.2 | -0.4 |
+| HTF path opposes it | 4346 | 14 | 15 | -0.2 | -0.3 |
+
+By where the HTF close is, and which way the LTF leg points:
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF < 0.5 | 2707 | 15 | 15 | +0.4 | +0.5 |
+| with, HTF 0.5-0.62 | 526 | 13 | 15 | -2.0 | -1.3 |
+| with, HTF OTE 0.62-0.79 | 508 | 14 | 15 | -1.0 | -0.6 |
+| with, HTF > 0.79 | 240 | 15 | 14 | +0.6 | +0.3 |
+| against, HTF < 0.5 | 3037 | 14 | 15 | -0.7 | -1.1 |
+| against, HTF 0.5-0.62 | 571 | 17 | 15 | +2.0 | +1.4 |
+| against, HTF OTE 0.62-0.79 | 542 | 14 | 15 | -0.7 | -0.4 |
+| against, HTF > 0.79 | 281 | 15 | 15 | -0.2 | -0.1 |
+
+By the HTF tree step (deepest HTF level so far, its candle through or rejecting):
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF no level yet | 1729 | 15 | 15 | +0.4 | +0.5 |
+| with, HTF 0.5 through | 152 | 14 | 15 | -0.2 | -0.1 |
+| with, HTF 0.5 rejects | 586 | 14 | 15 | -0.8 | -0.5 |
+| with, HTF 0.62 through | 37 | 16 | 15 | +1.1 | +0.2 |
+| with, HTF 0.62 rejects | 410 | 13 | 15 | -1.9 | -1.1 |
+| with, HTF 0.705 through | 46 | 13 | 15 | -2.0 | -0.4 |
+| with, HTF 0.705 rejects | 326 | 15 | 15 | +0.6 | +0.3 |
+| with, HTF 0.79 through | 236 | 15 | 14 | +0.9 | +0.4 |
+| with, HTF 0.79 rejects | 459 | 14 | 15 | -0.5 | -0.3 |
+| against, HTF no level yet | 2059 | 14 | 15 | -0.4 | -0.5 |
+| against, HTF 0.5 through | 174 | 14 | 15 | -0.5 | -0.2 |
+| against, HTF 0.5 rejects | 618 | 13 | 15 | -1.4 | -1.0 |
+| against, HTF 0.62 through | 63 | 11 | 15 | -3.6 | -0.8 |
+| against, HTF 0.62 rejects | 420 | 14 | 15 | -0.9 | -0.5 |
+| against, HTF 0.705 through | 38 | 13 | 15 | -1.6 | -0.3 |
+| against, HTF 0.705 rejects | 314 | 14 | 15 | -0.3 | -0.2 |
+| against, HTF 0.79 through | 281 | 15 | 15 | -0.2 | -0.1 |
+| against, HTF 0.79 rejects | 464 | 17 | 15 | +2.5 | +1.5 |
+
+By LTF level, HTF path backing or opposing the LTF move: hold % (n)
+
+|  | 0.5 | 0.62 | 0.705 | 0.79 |
+|---|---:|---:|---:|---:|
+| HTF path backs it | 22 (899) | 10 (1022) | 9 (1088) | 18 (1057) |
+| HTF path opposes it | 18 (949) | 12 (1133) | 10 (1160) | 19 (1104) |
+| all touches | 19 | 12 | 10 | 19 |
+
+#### LTF 1h swings, HTF 4h swings
+
+2198 LTF touches with a live HTF leg. Hold %, expected %, diff (points), z.
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| all | 2198 | 14 | 14 | +0.2 | +0.3 |
+| LTF leg with HTF leg | 1032 | 14 | 14 | -0.2 | -0.2 |
+| LTF leg against HTF leg | 1166 | 15 | 14 | +0.7 | +0.7 |
+| HTF path backs it | 1005 | 14 | 14 | +0.2 | +0.2 |
+| HTF path opposes it | 1193 | 14 | 14 | +0.2 | +0.2 |
+
+By where the HTF close is, and which way the LTF leg points:
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF < 0.5 | 795 | 13 | 14 | -0.6 | -0.5 |
+| with, HTF 0.5-0.62 | 140 | 14 | 13 | +0.5 | +0.2 |
+| with, HTF OTE 0.62-0.79 | 79 | 18 | 15 | +3.0 | +0.8 |
+| with, HTF > 0.79 | 18 | 11 | 14 | -3.3 | -0.4 |
+| against, HTF < 0.5 | 924 | 14 | 14 | +0.3 | +0.2 |
+| against, HTF 0.5-0.62 | 108 | 19 | 14 | +5.0 | +1.5 |
+| against, HTF OTE 0.62-0.79 | 100 | 14 | 14 | -0.4 | -0.1 |
+| against, HTF > 0.79 | 34 | 15 | 14 | +0.7 | +0.1 |
+
+By the HTF tree step (deepest HTF level so far, its candle through or rejecting):
+
+| HTF state | n | hold % | expected % | diff | z |
+|---|---:|---:|---:|---:|---:|
+| with, HTF no level yet | 517 | 13 | 14 | -1.9 | -1.2 |
+| with, HTF 0.5 through | 34 | 3 | 12 | -8.8 | -1.6 |
+| with, HTF 0.5 rejects | 165 | 13 | 13 | -0.4 | -0.2 |
+| with, HTF 0.62 through | 21 | 5 | 10 | -5.5 | -0.8 |
+| with, HTF 0.62 rejects | 128 | 16 | 12 | +4.2 | +1.4 |
+| with, HTF 0.705 through | 16 | 19 | 18 | +0.5 | +0.0 |
+| with, HTF 0.705 rejects | 78 | 24 | 17 | +7.2 | +1.7 |
+| with, HTF 0.79 through | 18 | 11 | 14 | -3.3 | -0.4 |
+| with, HTF 0.79 rejects | 55 | 16 | 14 | +2.6 | +0.6 |
+| against, HTF no level yet | 582 | 14 | 14 | +0.1 | +0.1 |
+| against, HTF 0.5 through | 19 | 16 | 15 | +1.0 | +0.1 |
+| against, HTF 0.5 rejects | 186 | 17 | 14 | +2.9 | +1.2 |
+| against, HTF 0.62 through | 3 | 0 | 13 | -12.7 | -0.7 |
+| against, HTF 0.62 rejects | 121 | 11 | 14 | -3.0 | -1.0 |
+| against, HTF 0.705 through | 6 | 17 | 13 | +4.0 | +0.3 |
+| against, HTF 0.705 rejects | 90 | 10 | 14 | -4.4 | -1.2 |
+| against, HTF 0.79 through | 34 | 15 | 14 | +0.7 | +0.1 |
+| against, HTF 0.79 rejects | 125 | 22 | 14 | +7.3 | +2.3 |
+
+By LTF level, HTF path backing or opposing the LTF move: hold % (n)
+
+|  | 0.5 | 0.62 | 0.705 | 0.79 |
+|---|---:|---:|---:|---:|
+| HTF path backs it | 21 (222) | 12 (244) | 9 (276) | 16 (263) |
+| HTF path opposes it | 15 (248) | 13 (320) | 8 (320) | 21 (305) |
+| all touches | 17 | 12 | 9 | 19 |
+
+
+### Setup tables
+
+**through 0.705: deeper to 0.79, stop 0.62**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 8365 | 35 | -1.47 | -0.655 | 0.33 | 2.8 |
+| 1m arms, HTF backs | 3302 | 33 | -1.39 | -0.698 | 0.32 | 2.5 |
+| 3m arms | 2574 | 53 | -1.21 | -0.305 | 0.60 | 5.3 |
+| 3m arms, HTF backs | 944 | 54 | -1.10 | -0.287 | 0.60 | 5.2 |
+| 5m arms | 1560 | 55 | -1.68 | -0.271 | 0.60 | 7.1 |
+| 5m arms, HTF backs | 593 | 52 | -1.59 | -0.309 | 0.62 | 7.1 |
+| 5m swings | 1660 | 58 | -1.69 | -0.208 | 0.67 | 9.2 |
+| 5m swings, HTF backs | 674 | 58 | -1.32 | -0.204 | 0.72 | 9.0 |
+| 15m swings | 470 | 62 | -2.00 | -0.092 | 0.78 | 18.6 |
+| 15m swings, HTF backs | 200 | 64 | -0.01 | -0.081 | 1.00 | 16.3 |
+| 1h swings | 122 | 68 | +3.26 | +0.026 | 1.22 | 40.4 |
+| 1h swings, HTF backs | 47 | 70 | -1.24 | +0.014 | 0.89 | 31.7 |
+
+**through 0.705: deeper to 0.79, stop 0.5**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 8365 | 47 | -1.42 | -0.320 | 0.41 | 5.9 |
+| 1m arms, HTF backs | 3302 | 44 | -1.32 | -0.345 | 0.40 | 5.4 |
+| 3m arms | 2574 | 67 | -1.03 | -0.131 | 0.69 | 11.1 |
+| 3m arms, HTF backs | 944 | 69 | -0.79 | -0.109 | 0.73 | 10.6 |
+| 5m arms | 1560 | 72 | -1.57 | -0.100 | 0.68 | 15.1 |
+| 5m arms, HTF backs | 593 | 73 | -1.24 | -0.082 | 0.74 | 15.4 |
+| 5m swings | 1660 | 75 | -1.72 | -0.077 | 0.73 | 19.1 |
+| 5m swings, HTF backs | 674 | 77 | -0.92 | -0.053 | 0.83 | 19.1 |
+| 15m swings | 470 | 79 | -1.00 | -0.018 | 0.90 | 39.2 |
+| 15m swings, HTF backs | 200 | 81 | +0.26 | -0.004 | 1.04 | 34.1 |
+| 1h swings | 122 | 81 | +0.60 | +0.011 | 1.03 | 87.2 |
+| 1h swings, HTF backs | 47 | 87 | +2.63 | +0.067 | 1.25 | 63.0 |
+
+**through 0.705: deeper to the origin, stop 0.5**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 8365 | 44 | -1.44 | -0.279 | 0.73 | 5.9 |
+| 1m arms, HTF backs | 3302 | 44 | -1.20 | -0.303 | 0.75 | 5.4 |
+| 3m arms | 2574 | 44 | -1.58 | -0.160 | 0.83 | 11.1 |
+| 3m arms, HTF backs | 944 | 46 | -1.43 | -0.136 | 0.83 | 10.6 |
+| 5m arms | 1560 | 45 | -1.60 | -0.117 | 0.87 | 15.1 |
+| 5m arms, HTF backs | 593 | 48 | -0.43 | -0.053 | 0.96 | 15.4 |
+| 5m swings | 1660 | 45 | -2.36 | -0.099 | 0.85 | 19.1 |
+| 5m swings, HTF backs | 674 | 46 | -1.47 | -0.072 | 0.90 | 19.1 |
+| 15m swings | 470 | 46 | -0.91 | -0.050 | 0.97 | 39.2 |
+| 15m swings, HTF backs | 200 | 46 | -2.42 | -0.043 | 0.89 | 34.1 |
+| 1h swings | 122 | 51 | +4.30 | +0.075 | 1.09 | 87.2 |
+| 1h swings, HTF backs | 47 | 55 | +14.42 | +0.163 | 1.47 | 63.0 |
+
+**0.705 rejected, back at 0.5: deeper to 0.79, stop at a new extreme**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 5820 | 63 | -0.78 | -0.107 | 0.89 | 13.9 |
+| 1m arms, HTF backs | 2316 | 63 | -0.69 | -0.110 | 0.89 | 12.8 |
+| 3m arms | 2790 | 66 | +0.97 | -0.021 | 1.09 | 22.6 |
+| 3m arms, HTF backs | 1028 | 66 | +1.67 | -0.023 | 1.18 | 21.0 |
+| 5m arms | 1779 | 64 | +0.36 | -0.039 | 1.03 | 28.2 |
+| 5m arms, HTF backs | 665 | 64 | +1.59 | -0.031 | 1.13 | 27.4 |
+| 5m swings | 1696 | 64 | +0.59 | -0.020 | 1.03 | 35.6 |
+| 5m swings, HTF backs | 668 | 65 | +2.97 | -0.008 | 1.20 | 34.4 |
+| 15m swings | 474 | 64 | +1.49 | -0.015 | 1.05 | 70.9 |
+| 15m swings, HTF backs | 204 | 64 | +6.10 | -0.007 | 1.23 | 60.7 |
+| 1h swings | 103 | 65 | +10.59 | +0.058 | 1.17 | 179.8 |
+| 1h swings, HTF backs | 35 | 63 | +1.00 | -0.027 | 1.02 | 129.6 |
+
+**0.705 rejected, back at 0.5: deeper to 0.79, stop 0.25**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 5820 | 45 | -0.98 | -0.219 | 0.82 | 6.9 |
+| 1m arms, HTF backs | 2316 | 45 | -0.97 | -0.232 | 0.81 | 6.4 |
+| 3m arms | 2790 | 48 | -0.27 | -0.080 | 0.97 | 11.3 |
+| 3m arms, HTF backs | 1028 | 48 | -0.51 | -0.078 | 0.94 | 10.5 |
+| 5m arms | 1779 | 47 | -1.12 | -0.084 | 0.90 | 14.1 |
+| 5m arms, HTF backs | 665 | 48 | -0.93 | -0.058 | 0.91 | 13.7 |
+| 5m swings | 1696 | 48 | -0.42 | -0.034 | 0.97 | 17.8 |
+| 5m swings, HTF backs | 668 | 49 | +0.04 | -0.018 | 1.00 | 17.2 |
+| 15m swings | 474 | 45 | -3.05 | -0.062 | 0.89 | 35.4 |
+| 15m swings, HTF backs | 204 | 47 | -0.57 | -0.026 | 0.97 | 30.3 |
+| 1h swings | 103 | 47 | -10.78 | -0.005 | 0.82 | 89.9 |
+| 1h swings, HTF backs | 35 | 40 | -26.95 | -0.152 | 0.55 | 64.8 |
+
+**0.79 rejected: with the leg to the extreme, stop at the origin**
+
+| legs | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | 18708 | 40 | -1.21 | -0.208 | 0.81 | 7.0 |
+| 1m arms, HTF backs | 7442 | 40 | -1.32 | -0.223 | 0.78 | 6.5 |
+| 3m arms | 6027 | 40 | -0.83 | -0.114 | 0.92 | 13.0 |
+| 3m arms, HTF backs | 2304 | 41 | -0.52 | -0.109 | 0.95 | 12.2 |
+| 5m arms | 3400 | 40 | -1.24 | -0.089 | 0.91 | 17.2 |
+| 5m arms, HTF backs | 1293 | 41 | -0.39 | -0.075 | 0.97 | 16.3 |
+| 5m swings | 2192 | 36 | -2.36 | -0.116 | 0.87 | 20.8 |
+| 5m swings, HTF backs | 873 | 35 | -3.01 | -0.162 | 0.82 | 20.2 |
+| 15m swings | 664 | 38 | -2.89 | -0.106 | 0.91 | 40.6 |
+| 15m swings, HTF backs | 257 | 40 | -4.55 | -0.035 | 0.85 | 36.8 |
+| 1h swings | 140 | 43 | -6.57 | +0.018 | 0.91 | 114.6 |
+| 1h swings, HTF backs | 55 | 33 | -48.30 | -0.256 | 0.52 | 124.8 |
+
+**Gross (no cost) R per trade, all setups**
+
+| legs | thr 79/62 | thr 79/50 | thr O/50 | b79 /0 | b79 /25 | rej79 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1m arms | -0.165 | -0.087 | -0.046 | -0.009 | -0.023 | -0.023 |
+| 3m arms | -0.049 | -0.010 | -0.039 | +0.036 | +0.036 | -0.012 |
+| 5m arms | -0.083 | -0.011 | -0.029 | +0.007 | +0.008 | -0.013 |
+| 5m swings | -0.058 | -0.006 | -0.028 | +0.018 | +0.041 | -0.053 |
+| 15m swings | -0.021 | +0.015 | -0.016 | +0.004 | -0.025 | -0.073 |
+| 1h swings | +0.057 | +0.026 | +0.089 | +0.065 | +0.008 | +0.029 |
+
+**By year and session, the best cell above (decided after looking: treat as a hypothesis)**
+
+15m swings, 0.705 rejected, back at 0.5: deeper to 0.79, stop at a new extreme
+
+| subset | trades | win % | pts/trade | R/trade | PF | median risk pts |
+|---|---:|---:|---:|---:|---:|---:|
+| 2022 | 84 | 64 | +3.08 | -0.003 | 1.11 | 70.5 |
+| 2023 | 92 | 68 | +6.26 | +0.053 | 1.42 | 44.2 |
+| 2024 | 95 | 68 | +7.40 | +0.064 | 1.32 | 61.2 |
+| 2025 | 104 | 58 | +1.58 | -0.106 | 1.04 | 72.3 |
+| 2026 | 99 | 60 | -10.06 | -0.068 | 0.82 | 123.2 |
+| Asia 18-02 | 106 | 59 | -0.13 | -0.082 | 1.00 | 58.5 |
+| London 02-07 | 136 | 57 | -2.71 | -0.118 | 0.90 | 47.9 |
+| NY AM 07-12 | 151 | 67 | -2.11 | +0.045 | 0.95 | 84.5 |
+| NY PM 12-17 | 81 | 73 | +17.37 | +0.135 | 1.50 | 107.0 |
 
