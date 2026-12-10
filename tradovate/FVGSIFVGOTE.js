@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 22d551598a6a1a32f52ab0da4d64b84e, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 3e142b5ce24d2f75d9943462c40936df, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -40,7 +40,8 @@
  *     / volume charts are not supported by the HTF ladder, the 1PFVG and the killzones.
  *     Pine "From 1m candles" (1PFVG from the 1m candles on 2m to 14m charts, request.security_lower_tf) has
  *     no equivalent: lower timeframe candles are not available here, so the 1PFVG is found on the chart
- *     candles of 1m to 3m charts only, as with that option off.
+ *     candles of 1m to 3m charts only, as with that option off. For the same reason, Draw 1PFVGs+IFVGs+SB
+ *     finds the silver bullet FVGs on the chart candles (charts below 15m) instead of the 1m candles.
  *   - Symbol: Pine "TZ = Auto" looks for DAX in the symbol. Tradovate does not reliably expose the symbol to
  *     a calculator, so the parameter "market" (Auto / US / EU) replaces "tz": Auto tries to read the
  *     contract name (FDAX / FDXM / DAX -> EU 09:00 Madrid) and falls back to US (New York). EU = Madrid
@@ -90,7 +91,8 @@ const STYLE_OPTS = { solid: "solid", dashed: "dashed", dotted: "dotted" };
 const PARAMS = [
     // Enable / Draw / Filter
     ["dofp", "b", true], ["doifvg", "b", true], ["dowick", "b", true], ["sbOn", "b", true],
-    ["drawMode", "e", "all", { all: "all", PFVG: "1PFVGs", IFVG: "IFVGs", PFVG_IFVG: "1PFVGs+IFVGs" }],
+    ["drawMode", "e", "all", { all: "all", PFVG: "1PFVGs", IFVG: "IFVGs", PFVG_IFVG: "1PFVGs+IFVGs",
+        PFVG_IFVG_SB: "1PFVGs+IFVGs+SB" }],
     ["fltMode", "e", "none", { none: "none", sweeps: "sweeps", sweepsMid: "sweeps&mid", relevant: "relevant", recentRelevant: "recent relevant" }],
     ["fpMode", "e", "all", { all: "all", week: "week", weekFridays: "week+fridays", weekFridaysLast: "week+fridays+last" }],
     ["attLvl", "n", 2, [1, 0]], ["nqscale", "b", true],
@@ -437,7 +439,8 @@ class FVGSIFVGOTE {
         this.P = P;
         this.fponly = P.drawMode === "PFVG";
         this.ifvgOnly = P.drawMode === "IFVG";
-        this.hideReg = P.drawMode === "IFVG" || P.drawMode === "PFVG_IFVG";
+        this.sbMode = P.drawMode === "PFVG_IFVG_SB"; // [SB] also the silver bullet FVGs
+        this.hideReg = P.drawMode === "IFVG" || P.drawMode === "PFVG_IFVG" || this.sbMode;
         this.fltOff = P.fltMode === "none";
         this.fltMid = P.fltMode === "sweepsMid";
         this.fltRel = P.fltMode === "relevant" || P.fltMode === "recent relevant";
@@ -1229,7 +1232,7 @@ class FVGSIFVGOTE {
         if (f.aplus && this.P.lblAp) t = this.hideReg ? "" : "A+";
         else if (f.brk || f.mbD !== 0) t = (f.brk && f.mbD !== 0 ? "BM" : f.brk ? "B" : "M") + (f.lblD === 1 ? "\u2191" : "\u2193");
         if (f.ote && !this.hideReg) t += (t === "" ? "" : " ") + "OTE";
-        if (f.sb && !this.hideReg) t += (t === "" ? "" : " ") + "SB";
+        if (f.sb && (!this.hideReg || this.sbMode)) t += (t === "" ? "" : " ") + "SB";
         return t;
     }
     // [OTEF] leg of a new FVG (candles [3] to [1]): origin = the lowest low (bullish) / highest high (bearish)
@@ -1340,6 +1343,10 @@ class FVGSIFVGOTE {
     isDone(f, o, c) { return f.islong ? (c < f.lo || o < f.lo) : (c > f.hi || o > f.hi); }
     // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
     relSmall(f) { return this.fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= this.P.mince; }
+    // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB)
+    hidden(f) {
+        return this.hideReg && (this.ifvgOnly || (!f.isfp && !f.isifp && !(this.sbMode && f.sb)));
+    }
     bgColor(f) {
         const P = this.P;
         let c = f.islong ? P.lcol : P.scol, t = 90;
@@ -1347,7 +1354,7 @@ class FVGSIFVGOTE {
         if (f.isifp) { c = P.ifpcol; t = 80; }
         // [REL] too small for a C.E.: a little more transparent
         if (this.relSmall(f)) t = t + (100 - t) / 2;
-        const hid = this.hideReg && (this.ifvgOnly || (!f.isfp && !f.isifp));
+        const hid = this.hidden(f);
         return this.styNoFill ? null : (hid ? col(c, 100) : this.cF(c, t));
     }
     lnColor(f, ce = false) {
@@ -1355,7 +1362,7 @@ class FVGSIFVGOTE {
         let c = f.islong ? P.lnlcol : P.lnscol;
         if (f.isfp) { c = P.lnfpcol; if (f.iswfp) c = P.lnwfpcol; else if (f.isffp) c = P.lnffpcol; }
         if (f.isifp) c = P.ilnfpcol;
-        const hid = this.hideReg && (this.ifvgOnly || (!f.isfp && !f.isifp));
+        const hid = this.hidden(f);
         // [SB] silver bullet FVG: silver border (not its C.E.), whatever the attenuation or size
         if (f.sb && !ce && !hid && !f.isfp && !f.isifp) return col(P.sbCol, 0);
         // [REL] too small for a C.E.: no border (boxes only; segments are the lines themselves)
@@ -1549,9 +1556,10 @@ class FVGSIFVGOTE {
         return r;
     }
     // [SB] silver bullet windows in New York time (3-4 AM, 10-11 AM, 2-3 PM): day and window of the candle that
-    // completes the FVG ([1]), 0 outside them or above 2m
+    // completes the FVG ([1]), 0 outside them or above 2m (below 15m with 1PFVGs+IFVGs+SB: no 1m candles here)
     sbKey(j) {
-        if (!this.P.sbOn || j < 1 || this.tfsecs > 120) return 0; // a 1m / 2m concept, like the 1PFVGs
+        const sbOk = this.sbMode ? this.tfsecs < 900 : this.P.sbOn && this.tfsecs <= 120;
+        if (!sbOk || j < 1) return 0; // a 1m / 2m concept, like the 1PFVGs
         const li = localInfo(this.T[j - 1], "America/New_York");
         const hr = Math.floor(li.mod / 60);
         const w = hr === 3 ? 1 : hr === 10 ? 2 : hr === 14 ? 3 : 0;
@@ -1570,6 +1578,7 @@ class FVGSIFVGOTE {
         f.sb = false;
         if (f.kept || f.cand) return;
         if (f.rect) {
+            f.rect.bg = this.bgColor(f); // hidden again with 1PFVGs+IFVGs+SB
             f.rect.border = this.lnColor(f);
             f.rect.bw = this.bw(f);
             f.rect.text = this.fvgLbl(f);
@@ -1578,6 +1587,7 @@ class FVGSIFVGOTE {
             f.hiln.color = this.lnColor(f); f.hiln.width = this.bw(f);
             f.loln.color = this.lnColor(f); f.loln.width = this.bw(f);
         }
+        if (f.celine && !f.ceOwn) f.celine.color = this.lnColor(f, true);
     }
     // force: shown whatever the filter (a silver bullet FVG). True when it is drawn as a new FVG
     route(f, force = false) {

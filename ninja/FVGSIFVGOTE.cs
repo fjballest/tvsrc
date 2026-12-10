@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 22d551598a6a1a32f52ab0da4d64b84e). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 3e142b5ce24d2f75d9943462c40936df). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -55,7 +55,7 @@ using NinjaTrader.NinjaScript.DrawingTools;
 #endregion
 
 // option lists of the Pine string inputs (global, uniquely prefixed, so the generated factory code can see them)
-public enum FioDrawMode { All, OnlyPFVGs, IFVGs, PFVGsAndIFVGs }
+public enum FioDrawMode { All, OnlyPFVGs, IFVGs, PFVGsAndIFVGs, PFVGsIFVGsAndSB }
 public enum FioFilterMode { None, Sweeps, SweepsAndMid, Relevant, RecentRelevant }
 public enum FioFpFilter { All, Week, WeekAndFridays, WeekFridaysAndLast }
 public enum FioFvgStyle { Box, BoxNoFill, Segments }
@@ -296,7 +296,10 @@ namespace NinjaTrader.NinjaScript.Indicators
         private PivSet pv0, pv1, pv2;
         private List<HtfPiv> pend1, pend2;
         private int htfIdx1, htfIdx2;
-        private int fp1mIdx = -1;   // BarsInProgress of the 1m series of the 1PFVG, -1 when not used
+        private int fp1mIdx = -1;   // BarsInProgress of the 1m series (1PFVG, SB), -1 when not used
+        private bool fp1m;          // the 1PFVG is found on the 1m series
+        private bool sbMode;        // [SB] Draw PFVGsIFVGsAndSB: also the silver bullet FVGs
+        private bool sbLow;         // [SB] silver bullet FVGs found on the 1m series (sbMode, 2m to 14m charts)
         private bool hasH1, hasH2;
         private OteGroup gBear, gBull, gSw;
 
@@ -500,9 +503,12 @@ namespace NinjaTrader.NinjaScript.Indicators
                 AddDataSeries(BarsPeriodType.Day, 1);       // 5
                 // 1PFVG from the 1m candles on minute charts above 1m up to FpMaxMinutes (always above 5m, else with
                 // FpFrom1m)
+                // [SB] and the silver bullet FVGs with Draw PFVGsIFVGsAndSB on 2m to 14m charts
                 fp1mIdx = -1;
-                if (Show1PFVGs && BarsPeriod.BarsPeriodType == BarsPeriodType.Minute && BarsPeriod.Value > 1
-                    && BarsPeriod.Value <= FpMaxMinutes && (FpFrom1m || BarsPeriod.Value > 5))
+                bool minChart = BarsPeriod.BarsPeriodType == BarsPeriodType.Minute && BarsPeriod.Value > 1;
+                fp1m = Show1PFVGs && minChart && BarsPeriod.Value <= FpMaxMinutes && (FpFrom1m || BarsPeriod.Value > 5);
+                sbLow = DrawSelection == FioDrawMode.PFVGsIFVGsAndSB && minChart && BarsPeriod.Value < 15;
+                if (fp1m || sbLow)
                 {
                     AddDataSeries(BarsPeriodType.Minute, 1); // 6
                     fp1mIdx = 6;
@@ -610,7 +616,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             // draw mode / filter flags
             fponly = DrawSelection == FioDrawMode.OnlyPFVGs;
             ifvgOnly = DrawSelection == FioDrawMode.IFVGs;
-            hideReg = DrawSelection == FioDrawMode.IFVGs || DrawSelection == FioDrawMode.PFVGsAndIFVGs;
+            sbMode = DrawSelection == FioDrawMode.PFVGsIFVGsAndSB;
+            hideReg = DrawSelection == FioDrawMode.IFVGs || DrawSelection == FioDrawMode.PFVGsAndIFVGs || sbMode;
             fltOff = FvgFilter == FioFilterMode.None;
             fltMid = FvgFilter == FioFilterMode.SweepsAndMid;
             fltRel = FvgFilter == FioFilterMode.Relevant || FvgFilter == FioFilterMode.RecentRelevant;
@@ -838,7 +845,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             if (b0 == null) return;
             if (BarsInProgress != 0 && BarsInProgress == fp1mIdx)
             {
-                OnFp1mBar();
+                if (fp1m) OnFp1mBar();
+                if (sbLow) OnSb1mBar();
                 return;
             }
             if (BarsInProgress != 0)
@@ -1303,8 +1311,8 @@ namespace NinjaTrader.NinjaScript.Indicators
         // day and window of the candle that completes the FVG ([1]), 0 outside the windows
         private long SbKey()
         {
-            // a 1m / 2m concept, like the 1PFVGs
-            if (!SilverBullet || !isMinutes || tfsecs > 120)
+            // a 1m / 2m concept, like the 1PFVGs (1m only with PFVGsIFVGsAndSB: the 1m series above, OnSb1mBar)
+            if (!(SilverBullet || sbMode) || !isMinutes || tfsecs > (sbMode ? 60 : 120))
                 return 0;
             if (nyTz == null)
                 nyTz = FindTz("America/New_York");
@@ -1328,9 +1336,11 @@ namespace NinjaTrader.NinjaScript.Indicators
                 return;
             if (f.rect != null)
             {
+                f.rect.Bg = BgColor(f); // hidden again with PFVGsIFVGsAndSB
                 f.rect.Bd = LnColor(f);
                 f.rect.Bw = Bw(f);
                 f.rect.Txt = FvgLbl(f);
+                Touch(f.rect);
             }
             if (f.hiln != null)
             {
@@ -1338,6 +1348,13 @@ namespace NinjaTrader.NinjaScript.Indicators
                 f.hiln.W = Bw(f);
                 f.loln.Col = LnColor(f);
                 f.loln.W = Bw(f);
+                Touch(f.hiln);
+                Touch(f.loln);
+            }
+            if (f.celine != null && !f.ceOwn)
+            {
+                f.celine.Col = LnColor(f, true);
+                Touch(f.celine);
             }
         }
 
@@ -1354,7 +1371,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 t = (f.brk && f.mbD != 0 ? "BM" : f.brk ? "B" : "M") + (f.lblD == 1 ? "\u2191" : "\u2193");
             if (f.ote && !hideReg)
                 t += (t == "" ? "" : " ") + "OTE";
-            if (f.sb && !hideReg)
+            if (f.sb && (!hideReg || sbMode))
                 t += (t == "" ? "" : " ") + "SB";
             return t;
         }
@@ -1463,7 +1480,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 DateTime t = ToZone(BarOpen(0), tzInfo);
                 int nmin = 2;
                 if (isMinutes) nmin = (int)(tfmin * 2);
-                r = t.Hour == fph && t.Minute > fpm + nmin && isMinutes && tfmin <= 3 && fp1mIdx < 0;
+                r = t.Hour == fph && t.Minute > fpm + nmin && isMinutes && tfmin <= 3 && !fp1m;
             }
             return r;
         }
@@ -1484,7 +1501,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             if (f.isifp) c = cIfp;
             // [REL] too small for a C.E.: a little more transparent
             if (RelSmall(f)) c = Color.FromArgb((byte)(c.A / 2), c.R, c.G, c.B);
-            bool hid = hideReg && (ifvgOnly || (!f.isfp && !f.isifp));
+            bool hid = Hidden(f);
             return styNoFill ? CTransp : (hid ? Tr(c, 100) : c);
         }
 
@@ -1498,12 +1515,18 @@ namespace NinjaTrader.NinjaScript.Indicators
                 else if (f.isffp) c = cFfpn;
             }
             if (f.isifp) c = cIfpn;
-            bool hid = hideReg && (ifvgOnly || (!f.isfp && !f.isifp));
+            bool hid = Hidden(f);
             // [REL] too small for a C.E.: no border (boxes only; segments are the lines themselves)
             // [SB] silver bullet FVG: silver border (not its C.E.), whatever the attenuation or size
             if (f.sb && !ce && !hid && !f.isfp && !f.isifp)
                 return cSb;
             return hid || (RelSmall(f) && !stySeg) || (Attenuation >= (ce ? 4 : 3) && !stySeg) ? Tr(c, 100) : ce ? AttCE(c) : c;
+        }
+
+        // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with PFVGsIFVGsAndSB)
+        private bool Hidden(Fvg f)
+        {
+            return hideReg && (ifvgOnly || (!f.isfp && !f.isifp && !(sbMode && f.sb)));
         }
 
         // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
@@ -1882,7 +1905,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
         private void Classify(Fvg f, bool fpNow)
         {
-            if (!hasifp && hasfp && fpKept && FpInverse && fpfvgs.Count > 0 && fp1mIdx < 0)
+            if (!hasifp && hasfp && fpKept && FpInverse && fpfvgs.Count > 0 && !fp1m)
             {
                 Fvg fp = fpfvgs[fpfvgs.Count - 1];
                 if (fp.islong != f.islong)
@@ -2219,6 +2242,88 @@ namespace NinjaTrader.NinjaScript.Indicators
             f.fptmp = FpTemp(dow);
             fpfvgs.Add(f);
             ClearLastFp();
+        }
+
+        // [SB] silver bullet FVGs from the 1m candles (sbLow): each completed 1m candle completes an FVG with the
+        // two before it ([1] to [3]); same windows and rules as on the chart candles (SbKey, SbTake), counted in 1m
+        // candles. Pine: request.security_lower_tf. The SB FVG is drawn as a plain FVG of the chart
+        private List<double> sbRng = new List<double>(); // 1m ranges for the displacement std dev
+        private List<bool> sbDsp = new List<bool>();     // displacement of the last 1m candles (index: 1m bar)
+        private int sbFn = -1000;                        // 1m bar of the SB FVG
+        private void OnSb1mBar()
+        {
+            int ho = 0;
+            if (Calculate != Calculate.OnBarClose)
+            {
+                if (!IsFirstTickOfBar) return;
+                ho = 1; // completed 1m bars only
+            }
+            int p = CurrentBars[fp1mIdx] - ho;
+            if (p < 0 || lfvgs == null) return;
+            NinjaTrader.Data.Bars mb = BarsArray[fp1mIdx];
+            double o1 = mb.GetOpen(p), c1 = mb.GetClose(p), h1 = mb.GetHigh(p), l1 = mb.GetLow(p);
+            // the SB FVG failed: a 1m close through it
+            if (sbF != null && !sbFail && IsDone(sbF, o1, c1))
+                sbFail = true;
+            // displacement (Delivery Engine settings), as the chart rangeL / stdL
+            int slen = Math.Max(1, DispStdLength);
+            double rng = DisplacementRange == FioRangeType.OpenToClose ? Math.Abs(o1 - c1) : h1 - l1;
+            sbRng.Add(rng);
+            if (sbRng.Count > slen) sbRng.RemoveAt(0);
+            bool d = false;
+            if (sbRng.Count == slen)
+            {
+                double mean = 0, v = 0;
+                foreach (double x in sbRng) mean += x;
+                mean /= slen;
+                foreach (double x in sbRng) v += (x - mean) * (x - mean);
+                d = rng > Math.Sqrt(v / slen) * DispStrength;
+            }
+            sbDsp.Add(d);
+            if (sbDsp.Count > 3) sbDsp.RemoveAt(0);
+            if (p < 2 || sbDsp.Count < 3) return;
+            if (nyTz == null)
+                nyTz = FindTz("America/New_York");
+            DateTime t = ToZone(mb.GetTime(p).AddMinutes(-1), nyTz); // open time of the completing candle
+            int w = t.Hour == 3 ? 1 : t.Hour == 10 ? 2 : t.Hour == 14 ? 3 : 0;
+            if (w == 0) return;
+            long key = ((long)(t.Year * 100 + t.Month) * 100 + t.Day) * 10 + w;
+            // candles [1] (p), [2] (p - 1), [3] (p - 2)
+            double o2 = mb.GetOpen(p - 1), c2 = mb.GetClose(p - 1);
+            double o3 = mb.GetOpen(p - 2), c3 = mb.GetClose(p - 2), h3 = mb.GetHigh(p - 2), l3 = mb.GetLow(p - 2);
+            double bhi2 = Math.Max(o2, c2), blow2 = Math.Min(o2, c2);
+            Fvg f = null;
+            if (l1 - h3 > MinFvgSize * sizeK && l1 - h3 < MaxFvgSize * sizeK)
+            {
+                double hi = l1, lo = h3;
+                if (Math.Max(o3, c3) < blow2 && !poorLiq) lo = Math.Max(o3, c3);
+                if (Math.Min(o1, c1) > bhi2 && !poorLiq) hi = Math.Min(o1, c1);
+                f = new Fvg { hi = hi, lo = lo, ce = (hi + lo) / 2.0, islong = true };
+            }
+            if (f == null && l3 - h1 > MinFvgSize * sizeK && l3 - h1 < MaxFvgSize * sizeK)
+            {
+                double hi = l3, lo = h1;
+                if (Math.Min(o3, c3) > bhi2 && !poorLiq) hi = Math.Min(o3, c3);
+                if (Math.Max(o1, c1) < blow2 && !poorLiq) lo = Math.Max(o1, c1);
+                f = new Fvg { hi = hi, lo = lo, ce = (hi + lo) / 2.0, islong = false };
+            }
+            bool dsp = sbDsp[1]; // middle candle
+            if (f == null || (DisplacementOnly && !dsp)) return;
+            bool take = key != sbLast || sbF == null || sbFail
+                || (!sbF.dsp && dsp && f.hi - f.lo > sbF.hi - sbF.lo && p - sbFn <= sbNear);
+            if (!take) return;
+            if (key == sbLast && sbF != null)
+                SbOff(sbF);
+            f.start = mb.GetTime(p - 2); // as the 1PFVG one: the time of candle [3] (Ninja bar time)
+            f.sbar = Math.Max(bi, 0);
+            f.dsp = dsp;
+            f.disp = dsp;
+            f.sb = true;
+            InsertSorted(f.islong ? lfvgs : sfvgs, f);
+            sbF = f;
+            sbLast = key;
+            sbFail = false;
+            sbFn = p;
         }
 
         // a pivot of a completed HTF bar, registered on the next chart bar (Pine: request.security [1] + lookahead_on)
@@ -3257,7 +3362,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             }
 
             // [SB] the silver bullet FVG failed: a close through it
-            if (sbF != null && !sbFail && IsDone(sbF, Op(0), Cp(0)))
+            if (sbF != null && !sbFail && !sbLow && IsDone(sbF, Op(0), Cp(0)))
                 sbFail = true;
 
             // ---- FVG detection (candles [1], [2], [3])
@@ -3769,11 +3874,11 @@ namespace NinjaTrader.NinjaScript.Indicators
         public bool ShowWickCE { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts, the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings), even when the FVG filter would hide it. A later FVG of the window takes the SB when the SB one failed (a close through it), or when the SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement.")]
+        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts (1m candles up to 14m with Draw PFVGsIFVGsAndSB), the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings), even when the FVG filter would hide it. A later FVG of the window takes the SB when the SB one failed (a close through it), or when the SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement.")]
         public bool SilverBullet { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "Draw", GroupName = "Enable / Draw / Filter", Order = 104, Description = "All: everything. OnlyPFVGs: only 1PFVGs, no other FVG. IFVGs: only IFVG boxes and OTE bands. PFVGsAndIFVGs: both. The IFVGs modes hide regular FVGs, wick C.E., swing labels and signals (alerts keep working).")]
+        [Display(Name = "Draw", GroupName = "Enable / Draw / Filter", Order = 104, Description = "All: everything. OnlyPFVGs: only 1PFVGs, no other FVG. IFVGs: only IFVG boxes and OTE bands. PFVGsAndIFVGs: both. PFVGsIFVGsAndSB: also the silver bullet FVGs (even with Silver bullet off), found on the 1m candles and shown on charts below 15m. The IFVGs modes hide regular FVGs, wick C.E., swing labels and signals (alerts keep working).")]
         public FioDrawMode DrawSelection { get; set; }
 
         [NinjaScriptProperty]

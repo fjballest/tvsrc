@@ -32,7 +32,7 @@ The indicator raises alerts for IFVG signals, OTE IFVG signals and, optionally, 
 2. Use an intraday execution chart. For the full feature set on NQ or DAX use **1m or 3m** (1PFVGs are tracked on minute charts up to 1H by default) or **5m** (higher timeframe OTE on 15m and 1h).
 3. Start with the defaults: all FVGs drawn, 1PFVGs, wick C.E. and IFVGs on, close-mode IFVGs, OTE detection on the chart and the next two higher timeframes, IFVG alerts on, all Delivery Engine features off.
 4. Create one TradingView alert with the condition **"Any alert() function call"** on this indicator (see section 13). That alert delivers the IFVG and OTE IFVG messages.
-5. If the chart is too busy, change **Draw** to `IFVGs` (only IFVG boxes and OTE bands) or `1PFVGs+IFVGs`, or set **FVG filter** to `sweeps`.
+5. If the chart is too busy, change **Draw** to `IFVGs` (only IFVG boxes and OTE bands), `1PFVGs+IFVGs` or `1PFVGs+IFVGs+SB`, or set **FVG filter** to `sweeps`.
 
 ### Recommended setups
 
@@ -90,7 +90,7 @@ Note the IFVG colors: a bullish FVG that is closed through becomes a bearish IFV
 
 ### Silver bullet FVGs
 
-With **Silver bullet** on (Enable / Draw / Filter, on by default), on 1m and 2m charts (a low timeframe concept, like the 1PFVGs), the first FVG of either bias drawn in each silver bullet window (3:00-4:00 AM, 10:00-11:00 AM and 2:00-3:00 PM New York time; the window of the candle that completes the gap) gets `SB` in its label and the SB border: purple (#AB47BC), width 2, set with **SB border** and **width** in FVG Settings. The border shows whatever the attenuation.
+With **Silver bullet** on (Enable / Draw / Filter, on by default), on 1m and 2m charts (a low timeframe concept, like the 1PFVGs; Draw `1PFVGs+IFVGs+SB` takes them from the 1m candles on charts below 15m, see Draw modes), the first FVG of either bias drawn in each silver bullet window (3:00-4:00 AM, 10:00-11:00 AM and 2:00-3:00 PM New York time; the window of the candle that completes the gap) gets `SB` in its label and the SB border: purple (#AB47BC), width 2, set with **SB border** and **width** in FVG Settings. The border shows whatever the attenuation.
 
 Only an FVG that is actually drawn takes the SB: 1PFVGs and FVGs merged into an older one do not use it up, and the SB FVG is drawn even when the FVG filter would hide it. A later FVG of the same window takes the SB from it (the old one loses its `SB` label and border) when:
 
@@ -250,8 +250,11 @@ With the default max of 1, the first close back through the IFVG invalidates it 
 | `1PFVGs` | 1PFVGs; regular FVGs are discarded | Regular FVGs (IFVG candidate boxes still appear while **IFVGs** is on) |
 | `IFVGs` | IFVG boxes and OTE bands | All FVGs including 1PFVGs, wick C.E., swing labels, signal markers, A+ text on FVGs |
 | `1PFVGs+IFVGs` | 1PFVGs, IFVG boxes and OTE bands | Regular FVGs, wick C.E., swing labels, signal markers, A+ text on FVGs |
+| `1PFVGs+IFVGs+SB` | As `1PFVGs+IFVGs`, plus the silver bullet FVGs (with their `SB` label and border) on charts below 15m, found on the 1m candles | As `1PFVGs+IFVGs` |
 
 In the IFVG modes the hidden objects are drawn fully transparent, not deleted, and all alerts keep working.
+
+With `1PFVGs+IFVGs+SB` the silver bullet FVGs are tracked even with **Silver bullet** off. On a 1m chart they come from the chart candles; on 2m to 10m charts (any minute chart below 15m) the 1m candles are read (`request.security_lower_tf`, as for the 1PFVG) and the windows and rules of the section Silver bullet FVGs are applied to the 1m FVGs, so a 3m or 5m chart shows the same SB FVGs as the 1m chart. An FVG that loses the SB to a later one is hidden like any regular FVG. From 15m up no SB is drawn. NinjaTrader adds a 1m series for it; the Tradovate port has no 1m candles and finds them on the chart candles.
 
 ### How to use it
 
@@ -430,7 +433,7 @@ Inputs on one line in the settings dialog are listed together; a field without i
 | IFVGs | On | Detect, draw and alert IFVGs (needed for OTE). |
 | Wick C.E. | On | Draw the C.E. of large candle wicks. |
 | Silver bullet | On | On 1m and 2m charts, the first FVG drawn in each silver bullet window (3-4 AM, 10-11 AM, 2-3 PM New York) gets `SB` in its label and the SB border; a later FVG of the window takes it when the SB one failed, or when it is a displacement FVG right after a small SB one (section Silver bullet FVGs) |
-| Draw | `all` | `all`, `1PFVGs`, `IFVGs`, `1PFVGs+IFVGs` (see section 7, Draw modes). Alerts keep working in every mode. |
+| Draw | `all` | `all`, `1PFVGs`, `IFVGs`, `1PFVGs+IFVGs`, `1PFVGs+IFVGs+SB` (see section 7, Draw modes). Alerts keep working in every mode. |
 | FVG filter | `none` | `none`, `sweeps`, `sweeps&mid`, `relevant`, `recent relevant` (see section 4; `relevant` is the slowest). Does not filter 1PFVGs or the close-mode IFVG logic. |
 | 1PFVG filter | `all` | `all`, `week` (Mondays only), `week+fridays` (Mondays and Fridays), `week+fridays+last` (also the latest one). Which days keep their 1PFVG (section 5). |
 | Attenuation | 2 | 0 to 4: tones the drawings down for a cleaner chart. 1 and 2: fills, borders, lines and texts more transparent and one pixel thinner. 3: stronger, and boxes have no border, only the fill and the C.E. line. 4: as 3 without the C.E. lines (segments keep their lines). C.E. lines are attenuated one level less than the rest, so they stay visible. Applied on top of the colors and widths below. Breaker / mitigation block fills and the signals are not changed. |

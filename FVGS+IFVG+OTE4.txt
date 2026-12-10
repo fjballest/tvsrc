@@ -60,15 +60,18 @@ doifvg = input.bool(true, "IFVGs", group = GRP_EN, inline = "en",
 var dowick = input.bool(true, "Wick C.E.", group = GRP_EN, inline = "en",
     tooltip = "Draw the C.E. of candle wicks.")
 var sbOn = input.bool(true, "Silver bullet", group = GRP_EN, inline = "en",
-    tooltip = "On 1m and 2m charts, the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York "+
+    tooltip = "On 1m and 2m charts (1m candles up to 14m with Draw 1PFVGs+IFVGs+SB), the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York "+
         "time) gets SB in its label and the SB border (color and width in FVG Settings). It is drawn even when the FVG filter "+
         "would hide it. A later FVG of the window takes the SB from it when the SB one failed (a close through it), or when "+
         "the SB one is a small FVG without displacement and the new one, formed up to 5 candles later, is bigger and has "+
         "displacement (middle candle above the Delivery Engine length / strength).")
 
-drawMode = input.string("all", "Draw", options = ["all", "1PFVGs", "IFVGs", "1PFVGs+IFVGs"], group = GRP_EN, inline = "dr",
+drawMode = input.string("all", "Draw", options = ["all", "1PFVGs", "IFVGs", "1PFVGs+IFVGs", "1PFVGs+IFVGs+SB"],
+    group = GRP_EN, inline = "dr",
     tooltip = "all: everything.\n1PFVGs: only 1PFVGs, no other FVG.\nIFVGs: only IFVG boxes and OTE bands.\n"+
-        "1PFVGs+IFVGs: both.\nThe IFVGs modes hide regular FVGs, wick C.E., swing labels and signals (alerts keep working).")
+        "1PFVGs+IFVGs: both.\n1PFVGs+IFVGs+SB: also the silver bullet FVGs (even with Silver bullet off), found on "+
+        "the 1m candles and shown on charts below 15m.\nThe IFVGs modes hide regular FVGs, wick C.E., swing labels "+
+        "and signals (alerts keep working).")
 fltMode = input.string("none", "FVG filter", options = ["none", "sweeps", "sweeps&mid", "relevant", "recent relevant"], group = GRP_EN, inline = "dr",
     tooltip = "Which FVGs are drawn (1PFVGs and the close-mode IFVG logic are not filtered).\n"+
         "A sweep is a bar breaking the last confirmed short-term high / low.\n"+
@@ -125,7 +128,10 @@ fpPass(int d) =>
 fpTemp(int d) =>
     fpMode == "week+fridays+last" and d != dayofweek.monday and d != dayofweek.friday
 bool ifvgOnly = drawMode == "IFVGs"           // all FVGs are hidden, 1PFVGs included
-bool hideReg = drawMode == "IFVGs" or drawMode == "1PFVGs+IFVGs"  // regular FVGs, wicks, swing labels, signals hidden
+bool sbMode = drawMode == "1PFVGs+IFVGs+SB"  // [SB] as 1PFVGs+IFVGs, plus the silver bullet FVGs (1m candles)
+// regular FVGs, wicks, swing labels, signals hidden
+bool hideReg = drawMode == "IFVGs" or drawMode == "1PFVGs+IFVGs" or sbMode
+bool sbEn = sbOn or sbMode  // [SB] silver bullet FVGs tracked
 bool fltOff = fltMode == "none"
 bool fltMid = fltMode == "sweeps&mid"
 bool fltRel = fltMode == "relevant" or fltMode == "recent relevant"
@@ -537,7 +543,7 @@ fvgLbl(FVG f) =>
         t := (f.brk and f.mbD != 0 ? "BM" : f.brk ? "B" : "M") + (f.lblD == 1 ? "↑" : "↓")
     if f.ote and not hideReg
         t += (t == "" ? "" : " ") + "OTE"
-    if f.sb and not hideReg
+    if f.sb and (not hideReg or sbMode)
         t += (t == "" ? "" : " ") + "SB"
     t
 
@@ -734,6 +740,8 @@ shortFVGHL(o1,c1,h1,o2,c2,o3,c3,l3) =>
 bool fpLowTf = timeframe.isminutes and timeframe.in_seconds() > 60 and
      timeframe.in_seconds() <= timeframe.in_seconds(fpMaxTf) and (fp1m or timeframe.in_seconds() > 300)
 bool fpLow = dofp and fpLowTf
+// [SB] silver bullet FVGs from the 1m candles: 1PFVGs+IFVGs+SB on minute charts above 1m and below 15m
+bool sbLow = sbMode and timeframe.isminutes and timeframe.in_seconds() > 60 and timeframe.in_seconds() < 900
 
 isFPFVG() =>
     r = dofp
@@ -761,6 +769,10 @@ method isDone(FVG f, o, c) =>
 method relSmall(FVG f) =>
     fltRel and not f.isfp and not f.isifp and f.hi - f.lo <= mince
 
+// drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB)
+method hidden(FVG f) =>
+    hideReg and (ifvgOnly or (not f.isfp and not f.isifp and not (sbMode and f.sb)))
+
 method bgColor(FVG f) =>
     c = f.islong ? lcol : scol
     if f.isfp
@@ -771,7 +783,7 @@ method bgColor(FVG f) =>
             c := ffpcol
     if f.isifp
         c := ifpcol
-    bool hid = hideReg and (ifvgOnly or (not f.isfp and not f.isifp))
+    bool hid = f.hidden()
     // [REL] too small for a C.E.: a little more transparent
     if f.relSmall()
         c := color.new(c, color.t(c) + (100 - color.t(c)) / 2)
@@ -788,7 +800,7 @@ method lnColor(FVG f, bool ce = false) =>
             c := lnffpcol
     if f.isifp
         c := ilnfpcol
-    bool hid = hideReg and (ifvgOnly or (not f.isfp and not f.isifp))
+    bool hid = f.hidden()
     // [REL] too small for a C.E.: no border (boxes only; segments are the lines themselves)
     // [SB] silver bullet FVG: silver border (not its C.E.), whatever the attenuation or size
     bool sbB = f.sb and not ce and not hid and not f.isfp and not f.isifp
@@ -1125,10 +1137,12 @@ if hour(time,tz) != fph
 timeat(int n) =>
     time[-n]
 FVG lastlongfvg = na
-// [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM, on 1m and 2m charts only. sbKey: day and window of the candle that
+// [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM, on 1m and 2m charts only (1m only with
+// 1PFVGs+IFVGs+SB, which takes them from the 1m candles below 15m, see sbLow). sbKey: day and window of the candle that
 // completes the FVG ([1]); sbLast: the window that already has its SB FVG, sbF (failed: sbFail)
 int sbH = hour(time[1], "America/New_York")
-int sbW = not (timeframe.isminutes and timeframe.in_seconds() <= 120) ? 0 : sbH == 3 ? 1 : sbH == 10 ? 2 : sbH == 14 ? 3 : 0
+int sbW = not (timeframe.isminutes and timeframe.in_seconds() <= (sbMode ? 60 : 120)) ? 0
+     : sbH == 3 ? 1 : sbH == 10 ? 2 : sbH == 14 ? 3 : 0
 int sbKey = ((year(time[1], "America/New_York") * 100 + month(time[1], "America/New_York")) * 100
      + dayofmonth(time[1], "America/New_York")) * 10 + sbW
 var int sbLast = na
@@ -1137,14 +1151,14 @@ var bool sbFail = false
 int sbNear = 5 // [SB] a displacement FVG up to this many candles after a small SB one takes the SB
 float sbRng = deDispType == "Open to Close" ? math.abs(open - close) : high - low
 bool sbD = sbRng > ta.stdev(sbRng, deStdLen) * deStdX
-if not na(sbF) and not sbFail
+if not na(sbF) and not sbFail and not sbLow
     if sbF.isDone(open, close)
         sbFail := true
 // [SB] f (shown) may take the SB of its window: the first one, or the SB one failed, or it is small without
 // displacement and f, right after it, is bigger with displacement
 sbTake(FVG f) =>
     bool r = false
-    if sbOn and sbW > 0
+    if sbEn and sbW > 0
         if sbKey != nz(sbLast) or na(sbF)
             r := true
         else
@@ -1155,6 +1169,7 @@ method sbOff(FVG f) =>
     f.sb := false
     if not f.kept and not f.cand
         if not na(f.rect)
+            f.rect.set_bgcolor(f.bgColor()) // hidden again with 1PFVGs+IFVGs+SB
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
@@ -1163,6 +1178,8 @@ method sbOff(FVG f) =>
             f.hiln.set_width(f.bw())
             f.loln.set_color(f.lnColor())
             f.loln.set_width(f.bw())
+        if not na(f.celine) and not f.ceOwn
+            f.celine.set_color(f.lnColor(true))
     true
 FVG lastshortfvg = na
 if true
@@ -1266,7 +1283,7 @@ if true
 
 // 1PFVG from the 1m candles: the 1m candles of this chart bar, in order, each one tested as candle [0] of
 // isFPFVG on the 1m chart (candles [1] to [3] are the three before it)
-[l1t, l1o, l1h, l1l, l1c] = request.security_lower_tf(syminfo.tickerid, fpLowTf ? "1" : timeframe.period,
+[l1t, l1o, l1h, l1l, l1c] = request.security_lower_tf(syminfo.tickerid, fpLowTf or sbLow ? "1" : timeframe.period,
      [time, open, high, low, close])
 var array<float> fpO = array.new<float>()
 var array<float> fpH = array.new<float>()
@@ -1326,6 +1343,81 @@ if fpLow and barstate.isconfirmed and not na(l1t) and l1t.size() > 0
                         f.fptmp := fpTemp(dayofweek(t0, tz))
                         fpAdd(f)
                         clearlastfp(fpfvgs)
+
+// [SB] silver bullet FVGs from the 1m candles (sbLow): each new 1m candle completes an FVG with the two before it
+// (index 2: candle [1], 1: [2], 0: [3]). Same windows and rules as on the chart candles (sbTake), counted in 1m
+// candles; the SB FVG is drawn as a plain FVG of the chart (sbOff hides it again when a later one takes the SB)
+var array<float> sbMo = array.new<float>()
+var array<float> sbMh = array.new<float>()
+var array<float> sbMl = array.new<float>()
+var array<float> sbMc = array.new<float>()
+var array<int> sbMt = array.new<int>()
+var array<bool> sbMd = array.new<bool>()
+var array<float> sbMr = array.new<float>() // ranges for the displacement std dev (Delivery Engine settings)
+var int sbMLastT = na
+var int sbMn = 0     // 1m candles seen
+var int sbMfn = na   // sbMn of the SB FVG
+if sbLow and barstate.isconfirmed and not na(l1t) and l1t.size() > 0
+    for j = 0 to l1t.size() - 1
+        int t0 = l1t.get(j)
+        if na(sbMLastT) or t0 > sbMLastT
+            sbMLastT := t0
+            sbMn += 1
+            float o1 = l1o.get(j)
+            float h1 = l1h.get(j)
+            float w1 = l1l.get(j)
+            float c1 = l1c.get(j)
+            // the SB FVG failed: a 1m close through it
+            if not na(sbF) and not sbFail
+                if sbF.isDone(o1, c1)
+                    sbFail := true
+            float r1 = deDispType == "Open to Close" ? math.abs(o1 - c1) : h1 - w1
+            sbMr.push(r1)
+            if sbMr.size() > deStdLen
+                sbMr.shift()
+            sbMo.push(o1)
+            sbMh.push(h1)
+            sbMl.push(w1)
+            sbMc.push(c1)
+            sbMt.push(t0)
+            sbMd.push(sbMr.size() >= deStdLen and r1 > sbMr.stdev() * deStdX)
+            if sbMt.size() > 3
+                sbMo.shift()
+                sbMh.shift()
+                sbMl.shift()
+                sbMc.shift()
+                sbMt.shift()
+                sbMd.shift()
+            int nyH = hour(t0, "America/New_York")
+            int w = nyH == 3 ? 1 : nyH == 10 ? 2 : nyH == 14 ? 3 : 0
+            if sbMt.size() == 3 and w > 0
+                int key = ((year(t0, "America/New_York") * 100 + month(t0, "America/New_York")) * 100
+                     + dayofmonth(t0, "America/New_York")) * 10 + w
+                [lhi, llo, lfhi, lflo] = longFVGHL(sbMo.get(2), sbMc.get(2), sbMl.get(2), sbMo.get(1),
+                     sbMc.get(1), sbMo.get(0), sbMc.get(0), sbMh.get(0))
+                [shi, slo, sfhi, sflo] = shortFVGHL(sbMo.get(2), sbMc.get(2), sbMh.get(2), sbMo.get(1),
+                     sbMc.get(1), sbMo.get(0), sbMc.get(0), sbMl.get(0))
+                bool isL = lfhi - lflo > minfvg and lfhi - lflo < maxfvg
+                bool isS = sfhi - sflo > minfvg and sfhi - sflo < maxfvg
+                bool dsp = sbMd.get(1) // middle candle
+                if (isL or isS) and (not deDisp or dsp)
+                    float zh = isL ? lhi : shi
+                    float zl = isL ? llo : slo
+                    bool take = key != nz(sbLast) or na(sbF) or sbFail or
+                         (not sbF.dsp and dsp and zh - zl > sbF.hi - sbF.lo and sbMn - nz(sbMfn) <= sbNear)
+                    if take
+                        if key == nz(sbLast) and not na(sbF)
+                            sbF.sbOff()
+                        FVG f = FVG.new(zh, zl, math.avg(zh, zl), isL, sbMt.get(0))
+                        f.sbar := bar_index
+                        f.dsp := dsp
+                        f.disp := dsp
+                        f.sb := true
+                        insertSorted(isL ? lfvgs : sfvgs, f)
+                        sbF := f
+                        sbLast := key
+                        sbFail := false
+                        sbMfn := sbMn
 
 updfvgs(array<FVG> fvgs, array<FVG> work, int lid) =>
     if fvgs.size() > 0
