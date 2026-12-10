@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 3e142b5ce24d2f75d9943462c40936df, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 3e3dd6e95a72c4d0d13d6f09d7923f78, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -41,7 +41,7 @@
  *     Pine "From 1m candles" (1PFVG from the 1m candles on 2m to 14m charts, request.security_lower_tf) has
  *     no equivalent: lower timeframe candles are not available here, so the 1PFVG is found on the chart
  *     candles of 1m to 3m charts only, as with that option off. For the same reason, Draw 1PFVGs+IFVGs+SB
- *     finds the silver bullet FVGs on the chart candles (charts below 15m) instead of the 1m candles.
+ *     finds the silver bullet FVGs on the chart candles (charts up to 15m) instead of the 1m candles.
  *   - Symbol: Pine "TZ = Auto" looks for DAX in the symbol. Tradovate does not reliably expose the symbol to
  *     a calculator, so the parameter "market" (Auto / US / EU) replaces "tz": Auto tries to read the
  *     contract name (FDAX / FDXM / DAX -> EU 09:00 Madrid) and falls back to US (New York). EU = Madrid
@@ -1556,9 +1556,9 @@ class FVGSIFVGOTE {
         return r;
     }
     // [SB] silver bullet windows in New York time (3-4 AM, 10-11 AM, 2-3 PM): day and window of the candle that
-    // completes the FVG ([1]), 0 outside them or above 2m (below 15m with 1PFVGs+IFVGs+SB: no 1m candles here)
+    // completes the FVG ([1]), 0 outside them or above 2m (up to 15m with 1PFVGs+IFVGs+SB: no 1m candles here)
     sbKey(j) {
-        const sbOk = this.sbMode ? this.tfsecs < 900 : this.P.sbOn && this.tfsecs <= 120;
+        const sbOk = this.sbMode ? this.tfsecs <= 900 : this.P.sbOn && this.tfsecs <= 120;
         if (!sbOk || j < 1) return 0; // a 1m / 2m concept, like the 1PFVGs
         const li = localInfo(this.T[j - 1], "America/New_York");
         const hr = Math.floor(li.mod / 60);

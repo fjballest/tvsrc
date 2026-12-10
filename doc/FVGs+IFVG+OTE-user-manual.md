@@ -90,7 +90,7 @@ Note the IFVG colors: a bullish FVG that is closed through becomes a bearish IFV
 
 ### Silver bullet FVGs
 
-With **Silver bullet** on (Enable / Draw / Filter, on by default), on 1m and 2m charts (a low timeframe concept, like the 1PFVGs; Draw `1PFVGs+IFVGs+SB` takes them from the 1m candles on charts below 15m, see Draw modes), the first FVG of either bias drawn in each silver bullet window (3:00-4:00 AM, 10:00-11:00 AM and 2:00-3:00 PM New York time; the window of the candle that completes the gap) gets `SB` in its label and the SB border: purple (#AB47BC), width 2, set with **SB border** and **width** in FVG Settings. The border shows whatever the attenuation.
+With **Silver bullet** on (Enable / Draw / Filter, on by default), on 1m and 2m charts (a low timeframe concept, like the 1PFVGs; Draw `1PFVGs+IFVGs+SB` takes them from the 1m candles on charts up to 15m, see Draw modes), the first FVG of either bias drawn in each silver bullet window (3:00-4:00 AM, 10:00-11:00 AM and 2:00-3:00 PM New York time; the window of the candle that completes the gap) gets `SB` in its label and the SB border: purple (#AB47BC), width 2, set with **SB border** and **width** in FVG Settings. The border shows whatever the attenuation.
 
 Only an FVG that is actually drawn takes the SB: 1PFVGs and FVGs merged into an older one do not use it up, and the SB FVG is drawn even when the FVG filter would hide it. A later FVG of the same window takes the SB from it (the old one loses its `SB` label and border) when:
 
@@ -250,11 +250,11 @@ With the default max of 1, the first close back through the IFVG invalidates it 
 | `1PFVGs` | 1PFVGs; regular FVGs are discarded | Regular FVGs (IFVG candidate boxes still appear while **IFVGs** is on) |
 | `IFVGs` | IFVG boxes and OTE bands | All FVGs including 1PFVGs, wick C.E., swing labels, signal markers, A+ text on FVGs |
 | `1PFVGs+IFVGs` | 1PFVGs, IFVG boxes and OTE bands | Regular FVGs, wick C.E., swing labels, signal markers, A+ text on FVGs |
-| `1PFVGs+IFVGs+SB` | As `1PFVGs+IFVGs`, plus the silver bullet FVGs (with their `SB` label and border) on charts below 15m, found on the 1m candles | As `1PFVGs+IFVGs` |
+| `1PFVGs+IFVGs+SB` | As `1PFVGs+IFVGs`, plus the silver bullet FVGs (with their `SB` label and border) on charts up to 15m, found on the 1m candles | As `1PFVGs+IFVGs` |
 
 In the IFVG modes the hidden objects are drawn fully transparent, not deleted, and all alerts keep working.
 
-With `1PFVGs+IFVGs+SB` the silver bullet FVGs are tracked even with **Silver bullet** off. On a 1m chart they come from the chart candles; on 2m to 10m charts (any minute chart below 15m) the 1m candles are read (`request.security_lower_tf`, as for the 1PFVG) and the windows and rules of the section Silver bullet FVGs are applied to the 1m FVGs, so a 3m or 5m chart shows the same SB FVGs as the 1m chart. An FVG that loses the SB to a later one is hidden like any regular FVG. From 15m up no SB is drawn. NinjaTrader adds a 1m series for it; the Tradovate port has no 1m candles and finds them on the chart candles.
+With `1PFVGs+IFVGs+SB` the silver bullet FVGs are tracked even with **Silver bullet** off. On a 1m chart they come from the chart candles; on 2m to 15m charts the 1m candles are read (`request.security_lower_tf`, as for the 1PFVG) and the windows and rules of the section Silver bullet FVGs are applied to the 1m FVGs, so a 3m, 5m or 15m chart shows the same SB FVGs as the 1m chart. An FVG that loses the SB to a later one is hidden like any regular FVG. Above 15m no SB is drawn. NinjaTrader adds a 1m series for it; the Tradovate port has no 1m candles and finds them on the chart candles.
 
 ### How to use it
 

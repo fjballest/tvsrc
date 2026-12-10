@@ -661,8 +661,8 @@ shortFVGHL(o1,c1,h1,o2,c2,o3,c3,l3) =>
 bool fpLowTf = timeframe.isminutes and timeframe.in_seconds() > 60 and
      timeframe.in_seconds() <= timeframe.in_seconds(fpMaxTf) and (fp1m or timeframe.in_seconds() > 300)
 bool fpLow = dofp and fpLowTf
-// [SB] silver bullet FVGs from the 1m candles: 1PFVGs+IFVGs+SB on minute charts above 1m and below 15m
-bool sbLow = sbMode and timeframe.isminutes and timeframe.in_seconds() > 60 and timeframe.in_seconds() < 900
+// [SB] silver bullet FVGs from the 1m candles: 1PFVGs+IFVGs+SB on minute charts above 1m up to 15m
+bool sbLow = sbMode and timeframe.isminutes and timeframe.in_seconds() > 60 and timeframe.in_seconds() <= 900
 
 isFPFVG() =>
     r = dofp
@@ -1130,7 +1130,7 @@ timeat(int n) =>
     time[-n]
 FVG lastlongfvg = na
 // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM, on 1m and 2m charts only (1m only with
-// 1PFVGs+IFVGs+SB, which takes them from the 1m candles below 15m, see sbLow). sbKey: day and window of the candle that
+// 1PFVGs+IFVGs+SB, which takes them from the 1m candles up to 15m, see sbLow). sbKey: day and window of the candle that
 // completes the FVG ([1]); sbLast: the window that already has its SB FVG, sbF (failed: sbFail)
 int sbH = hour(time[1], "America/New_York")
 int sbW = not (timeframe.isminutes and timeframe.in_seconds() <= (sbMode ? 60 : 120)) ? 0

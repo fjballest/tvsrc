@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 3e142b5ce24d2f75d9943462c40936df). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 3e3dd6e95a72c4d0d13d6f09d7923f78). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -299,7 +299,7 @@ namespace NinjaTrader.NinjaScript.Indicators
         private int fp1mIdx = -1;   // BarsInProgress of the 1m series (1PFVG, SB), -1 when not used
         private bool fp1m;          // the 1PFVG is found on the 1m series
         private bool sbMode;        // [SB] Draw PFVGsIFVGsAndSB: also the silver bullet FVGs
-        private bool sbLow;         // [SB] silver bullet FVGs found on the 1m series (sbMode, 2m to 14m charts)
+        private bool sbLow;         // [SB] silver bullet FVGs found on the 1m series (sbMode, 2m to 15m charts)
         private bool hasH1, hasH2;
         private OteGroup gBear, gBull, gSw;
 
@@ -503,11 +503,11 @@ namespace NinjaTrader.NinjaScript.Indicators
                 AddDataSeries(BarsPeriodType.Day, 1);       // 5
                 // 1PFVG from the 1m candles on minute charts above 1m up to FpMaxMinutes (always above 5m, else with
                 // FpFrom1m)
-                // [SB] and the silver bullet FVGs with Draw PFVGsIFVGsAndSB on 2m to 14m charts
+                // [SB] and the silver bullet FVGs with Draw PFVGsIFVGsAndSB on 2m to 15m charts
                 fp1mIdx = -1;
                 bool minChart = BarsPeriod.BarsPeriodType == BarsPeriodType.Minute && BarsPeriod.Value > 1;
                 fp1m = Show1PFVGs && minChart && BarsPeriod.Value <= FpMaxMinutes && (FpFrom1m || BarsPeriod.Value > 5);
-                sbLow = DrawSelection == FioDrawMode.PFVGsIFVGsAndSB && minChart && BarsPeriod.Value < 15;
+                sbLow = DrawSelection == FioDrawMode.PFVGsIFVGsAndSB && minChart && BarsPeriod.Value <= 15;
                 if (fp1m || sbLow)
                 {
                     AddDataSeries(BarsPeriodType.Minute, 1); // 6
@@ -3874,11 +3874,11 @@ namespace NinjaTrader.NinjaScript.Indicators
         public bool ShowWickCE { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts (1m candles up to 14m with Draw PFVGsIFVGsAndSB), the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings), even when the FVG filter would hide it. A later FVG of the window takes the SB when the SB one failed (a close through it), or when the SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement.")]
+        [Display(Name = "Silver bullet", GroupName = "Enable / Draw / Filter", Order = 109, Description = "On 1m and 2m charts (1m candles up to 15m with Draw PFVGsIFVGsAndSB), the first FVG (either bias) drawn in each silver bullet window (3-4 AM, 10-11 AM and 2-3 PM New York time) gets SB in its label and the SB border (color and width in FVG Settings), even when the FVG filter would hide it. A later FVG of the window takes the SB when the SB one failed (a close through it), or when the SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement.")]
         public bool SilverBullet { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "Draw", GroupName = "Enable / Draw / Filter", Order = 104, Description = "All: everything. OnlyPFVGs: only 1PFVGs, no other FVG. IFVGs: only IFVG boxes and OTE bands. PFVGsAndIFVGs: both. PFVGsIFVGsAndSB: also the silver bullet FVGs (even with Silver bullet off), found on the 1m candles and shown on charts below 15m. The IFVGs modes hide regular FVGs, wick C.E., swing labels and signals (alerts keep working).")]
+        [Display(Name = "Draw", GroupName = "Enable / Draw / Filter", Order = 104, Description = "All: everything. OnlyPFVGs: only 1PFVGs, no other FVG. IFVGs: only IFVG boxes and OTE bands. PFVGsAndIFVGs: both. PFVGsIFVGsAndSB: also the silver bullet FVGs (even with Silver bullet off), found on the 1m candles and shown on charts up to 15m. The IFVGs modes hide regular FVGs, wick C.E., swing labels and signals (alerts keep working).")]
         public FioDrawMode DrawSelection { get; set; }
 
         [NinjaScriptProperty]
