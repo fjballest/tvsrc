@@ -254,7 +254,7 @@ With the default max of 1, the first close back through the IFVG invalidates it 
 
 In the IFVG modes the hidden objects are drawn fully transparent, not deleted, and all alerts keep working.
 
-With `1PFVGs+IFVGs+SB` the silver bullet FVGs are tracked even with **Silver bullet** off. On a 1m chart they come from the chart candles; on 2m to 15m charts the 1m candles are read (`request.security_lower_tf`, as for the 1PFVG) and the windows and rules of the section Silver bullet FVGs are applied to the 1m FVGs, so a 3m, 5m or 15m chart shows the same SB FVGs as the 1m chart. An FVG that loses the SB to a later one is hidden like any regular FVG. Above 15m no SB is drawn. NinjaTrader adds a 1m series for it; the Tradovate port has no 1m candles and finds them on the chart candles.
+With `1PFVGs+IFVGs+SB` the silver bullet FVGs are tracked even with **Silver bullet** off. On a 1m chart they come from the chart candles; on 2m to 15m charts the 1m candles are read (`request.security_lower_tf`, as for the 1PFVG) and the windows and rules of the section Silver bullet FVGs are applied to the 1m FVGs, so a 3m, 5m or 15m chart shows the same SB FVGs as the 1m chart. In real time they (and the 1PFVGs from the 1m candles) show as soon as their 1m candle closes, not when the chart candle closes. An FVG that loses the SB to a later one is hidden like any regular FVG. Above 15m no SB is drawn. NinjaTrader adds a 1m series for it; the Tradovate port has no 1m candles and finds them on the chart candles.
 
 ### How to use it
 

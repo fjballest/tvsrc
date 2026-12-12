@@ -1507,8 +1507,12 @@ var array<float> fpL = array.new<float>()
 var array<float> fpC = array.new<float>()
 var array<int> fpT = array.new<int>()
 var int fpLastT = na
-if fpLow and barstate.isconfirmed and not na(l1t) and l1t.size() > 0
-    for j = 0 to l1t.size() - 1
+// the closed 1m candles of this chart bar: all of them on a closed bar; on the forming (realtime) one all but the
+// last, still forming, so a 1PFVG / SB shows as soon as its 1m candle closes, not when the chart candle does. The
+// var state is rolled back on every tick of a forming bar, so they are found again on each tick (15 at most)
+int l1n = na(l1t) ? 0 : barstate.isconfirmed ? l1t.size() : l1t.size() - 1
+if fpLow and l1n > 0
+    for j = 0 to l1n - 1
         int t0 = l1t.get(j)
         if na(fpLastT) or t0 > fpLastT
             fpLastT := t0
@@ -1573,8 +1577,8 @@ var array<float> sbMr = array.new<float>() // ranges for the displacement std de
 var int sbMLastT = na
 var int sbMn = 0     // 1m candles seen
 var int sbMfn = na   // sbMn of the SB FVG
-if sbLow and barstate.isconfirmed and not na(l1t) and l1t.size() > 0
-    for j = 0 to l1t.size() - 1
+if sbLow and l1n > 0
+    for j = 0 to l1n - 1
         int t0 = l1t.get(j)
         if na(sbMLastT) or t0 > sbMLastT
             sbMLastT := t0
