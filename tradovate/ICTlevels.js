@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 5e7b53f0ab73e811582590814f21f2a5). Parameter names are the Pine variable names and the
+ *   (md5 ff107bac62cdd0cb8b7d2f875f00bf2c). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -158,6 +158,8 @@ const PARAMS = {
     // Gaps and Ranges
     ngaps: ps.number(10, 1, 1),
     ndogmf: ps.bool(false),
+    wgapq: ps.bool(false),
+    wgapqmin: ps.number(100.0, 0.25, 0),
     dorthogq: ps.bool(true),
     rthogqmin: ps.number(50.0, 0.25, 0),
     dorthogoct: ps.bool(true),
@@ -550,7 +552,7 @@ class ICTlevels {
         const ci = this.contractInfo || {};
         // [NQS] point sizes are given for NQ
         this.sizeK = P.nqscale ? nqScaleOf(ci) : 1;
-        for (const n of ["rthogqmin", "rthogpo3min", "pmqmin", "pmpo3min", "eq3pts", "fctol"]) P[n] = Number(P[n]) * this.sizeK;
+        for (const n of ["wgapqmin", "rthogqmin", "rthogpo3min", "pmqmin", "pmpo3min", "eq3pts", "fctol"]) P[n] = Number(P[n]) * this.sizeK;
         const nm = String((ci.contract || "") + " " + (ci.product || "")).toUpperCase();
         const autoEU = nm.indexOf("DAX") >= 0 || nm.indexOf("FDX") >= 0 || nm.indexOf("GERMANY") >= 0;
         const useUS = P.market === "US" || (P.market !== "EU" && !autoEU);
@@ -2139,6 +2141,16 @@ class ICTlevels {
         }
         if (P.dogrect) {
             G.rect(x0, xr, h, l, st.col, (100 - attT(P, P.grtransp, rkw)) / 100);
+        }
+        // NWOG quadrants (25%, CE, 75%), when the whole gap is at least wgapqmin
+        if (P.wgapq && g.isw && h - l >= P.wgapqmin) {
+            const cq = attL(P, st.col, 1);
+            for (const k of [1, 2, 3]) {
+                const p = l + k * (h - l) / 4;
+                const q = k === 1 ? " dq" : k === 2 ? " CE" : " uq";
+                G.line(x0, xr, p, cq, st.sty, 1);
+                G.text(xr, p, b + q + dt, cq, 12);
+            }
         }
     }
 

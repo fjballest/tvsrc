@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 5e7b53f0ab73e811582590814f21f2a5),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 ff107bac62cdd0cb8b7d2f875f00bf2c),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -438,6 +438,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 				DoNdog = true;
 				DoNwog = true;
 				DoRthog = true;
+				DoNwogQ = false;
+				NwogQMin = 100.0;
 				DoRthogQ = true;
 				DoRthogOct = true;
 				RthogQMin = 50.0;
@@ -2275,12 +2277,35 @@ namespace NinjaTrader.NinjaScript.Indicators
 				DText(tg + "lL", b + " lo" + dt, x, l, col, fNormal, 0);
 			if (DoGapRect)
 				DRect(tg + "r", t0, h, x, l, st.col, 100 - AttT(GapRectTransparency, rkw));
+			GQuads(g, t0, h, l, x);
+		}
+
+		// NWOG quadrants (25%, CE, 75%) of the levels h and l drawn from t0, when the gap is at least NwogQMin
+		private void GQuads(IGap g, DateTime t0, double h, double l, DateTime x)
+		{
+			string tg = GTag(g);
+			if (!DoNwogQ || !g.isw || h - l < NwogQMin * sizeK)
+			{
+				foreach (string s in new[] { "q1", "q2", "q3", "q1L", "q2L", "q3L" })
+					Rm(tg + s);
+				return;
+			}
+			Brush c = AttL(wgapsty.col, 1);
+			string b = GName(g);
+			string dt = " " + g.dstr;
+			for (int k = 1; k <= 3; k++)
+			{
+				double p = l + k * (h - l) / 4.0;
+				string q = k == 1 ? " dq" : k == 2 ? " CE" : " uq";
+				DLine(tg + "q" + k, t0, p, x, p, c, wgapsty.sty, 1);
+				DText(tg + "q" + k + "L", b + q + dt, x, p, c, fNormal, 0);
+			}
 		}
 
 		private void KillG(IGap g)
 		{
 			string tg = GTag(g);
-			foreach (string s in new[] { "h", "l", "hL", "lL", "r" })
+			foreach (string s in new[] { "h", "l", "hL", "lL", "r", "q1", "q2", "q3", "q1L", "q2L", "q3L" })
 				Rm(tg + s);
 		}
 
@@ -3728,6 +3753,15 @@ namespace NinjaTrader.NinjaScript.Indicators
 		[NinjaScriptProperty]
 		[Display(Name = "RTHOGs (timeframes up to 15m)", GroupName = "Enable / Filter", Order = 7)]
 		public bool DoRthog { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "NWOG quadrants", GroupName = "Gaps and Ranges", Order = 604)]
+		public bool DoNwogQ { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(0.0, double.MaxValue)]
+		[Display(Name = "NWOG quadrants min size", Description = "Lines at 25%, 50% (CE) and 75% of each NWOG drawn, when the whole gap (hi - lo) is at least this size. Combined NWOGs use the outer levels drawn.", GroupName = "Gaps and Ranges", Order = 605)]
+		public double NwogQMin { get; set; }
 
 		[NinjaScriptProperty]
 		[Display(Name = "RTHOG quadrants", GroupName = "Gaps and Ranges", Order = 606)]

@@ -159,6 +159,10 @@ color uscolor = color.blue
 const string GRP_DOG = "Gaps and Ranges"
 int ngaps = input.int(10, "Gaps to keep", group = GRP_DOG, inline = "gap", minval = 1)
 bool ndogmf = false
+bool wgapq = input.bool(false, "NWOG quadrants", group = GRP_DOG, inline = "wq")
+float wgapqminIn = input.float(100.0, "min size", group = GRP_DOG, inline = "wq",
+     tooltip = "Lines at 25%, 50% (CE) and 75% of each NWOG drawn, when the whole gap (hi - lo) is at least "
+     + "this size. Combined NWOGs use the outer levels drawn.")
 bool dorthogq = true
 float rthogqminIn = float(50.0)
 bool dorthogoct = true
@@ -271,6 +275,7 @@ nqScale() =>
     r
 var float sizeK = nqscale ? nqScale() : 1.0
 float rthogqmin = rthogqminIn * sizeK
+float wgapqmin = wgapqminIn * sizeK
 float rthogpo3min = rthogpo3minIn * sizeK
 float pmqmin = pmqminIn * sizeK
 float pmpo3min = pmpo3minIn * sizeK
@@ -322,7 +327,7 @@ int nsesEff = math.min(nses, 40)
 int ngapsEff = math.min(ngaps, 15)
 int gapKinds = (dondog ? 1 : 0) + (donwog ? 1 : 0)
 int lnMonths = domonth ? 9 : 0
-int lnGaps = dogaps ? gapKinds * 2 * ngapsEff : 0
+int lnGaps = (dogaps ? gapKinds * 2 * ngapsEff : 0) + (donwog and wgapq ? 3 * ngapsEff : 0)   // NWOG quadrants
 int lnRth = dogaps and dorthog ? 4 * ngapsEff + 2 * rthogpo3num + 8 + (rthogauto ? 12 : 0)
      + (dorthogoct ? 4 : 0) : 0
 int lnSes = doses ? 2 * nsesEff : 0
@@ -469,6 +474,8 @@ type Gap
     label hilbl = na
     label lolbl = na
     box rect = na
+    array<line> qlines = na    // NWOG quadrants: 25%, CE, 75%
+    array<label> qlabels = na
 
 type RTHOG
     int tstart = na
@@ -1357,12 +1364,50 @@ method glabels(Gap g, float h, float l, float tol, int x) =>
         g.lolbl.set_text(b + " lo" + dt)
     true
 
+method killgq(Gap g) =>
+    if not na(g.qlines)
+        for l in g.qlines
+            rmLine(l)
+        for b in g.qlabels
+            rmLabel(b)
+    g.qlines := na
+    g.qlabels := na
+    true
+
+// NWOG quadrants (25%, CE, 75%) of the levels h and l drawn from t, when the gap is at least wgapqmin
+method gquads(Gap g, float h, float l, int t, int x) =>
+    if wgapq and g.isw and h - l >= wgapqmin and not na(g.hiln)
+        color c = attL(wgapsty.col, 1)
+        string dt = " " + str.substring(g.name, 5)
+        if na(g.qlines)
+            g.qlines := array.new<line>()
+            g.qlabels := array.new<label>()
+            for k = 1 to 3
+                [ln, lb] = mkLL(t, x, l, c, wgapsty.sty, 1, "", c)
+                g.qlines.push(ln)
+                g.qlabels.push(lb)
+        for k = 1 to 3
+            float p = l + k * (h - l) / 4.0
+            string q = k == 1 ? " dq" : k == 2 ? " CE" : " uq"
+            line ln = g.qlines.get(k - 1)
+            label lb = g.qlabels.get(k - 1)
+            ln.set_xy1(t, p)
+            ln.set_xy2(x, p)
+            ln.set_color(c)
+            lb.set_xy(x, p)
+            lb.set_text(g.gname() + q + dt)
+            lb.set_textcolor(c)
+    else
+        g.killgq()
+    true
+
 method gright(Gap g, float tol) =>
     int x = tright(xoff)
     if not na(g.hiln)
         g.hiln.set_x2(x)
         g.loln.set_x2(x)
         g.glabels(g.hi, g.lo, tol, x)
+    g.gquads(g.hi, g.lo, g.tstart, x)
     if not na(g.rect)
         g.rect.set_right(x)
     g.gsty()
@@ -1373,6 +1418,7 @@ method kill(Gap g) =>
     rmLabel(g.hilbl)
     rmLabel(g.lolbl)
     rmBox(g.rect)
+    g.killgq()
     g.hiln := na
     g.loln := na
     g.hilbl := na
@@ -1392,6 +1438,7 @@ method gcomb(Gap g, float tol) =>
         g.loln.set_xy1(g.ut, g.ulo)
         g.loln.set_xy2(x, g.ulo)
         g.glabels(g.uhi, g.ulo, tol, x)
+        g.gquads(g.uhi, g.ulo, g.ut, x)
         if not na(g.rect)
             g.rect.set_lefttop(g.ut, g.uhi)
             g.rect.set_rightbottom(x, g.ulo)
