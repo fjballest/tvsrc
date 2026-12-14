@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 14c6b1ca8cc4a1d4d2cd8da9da591b87). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 5ced535adbbd8125405f23eeadd85f7e). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -56,7 +56,7 @@ using NinjaTrader.NinjaScript.DrawingTools;
 
 // option lists of the Pine string inputs (global, uniquely prefixed, so the generated factory code can see them)
 public enum FioDrawMode { All, OnlyPFVGs, IFVGs, PFVGsAndIFVGs, PFVGsIFVGsAndSB }
-public enum FioFilterMode { None, Sweeps, SweepsAndMid, Relevant, RecentRelevant }
+public enum FioFilterMode { None, Sweeps, SweepsAndMid, Relevant, RecentRelevant, Active }
 public enum FioFpFilter { All, Week, WeekAndFridays, WeekFridaysAndLast }
 public enum FioFvgStyle { Box, BoxNoFill, Segments }
 public enum FioConfirm { Close, FullBody }
@@ -144,6 +144,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             public int lblD;                       // direction of the B / M / BM label
             public bool ote;                       // [OTEF] OTE FVG
             public bool sb;                        // [SB] first FVG of a silver bullet window
+            public bool act;                       // [ACT] the active FVG (FVG filter Active)
             public double oLo = double.NaN, oHi = double.NaN; // [OTEF] leg low / high
             public bool swp;                       // [REL] last FVG before a sweep: shown once it becomes an IFVG
             public bool ext;                       // [REL] extended by a merged duplicate
@@ -299,6 +300,8 @@ namespace NinjaTrader.NinjaScript.Indicators
         private int fp1mIdx = -1;   // BarsInProgress of the 1m series (1PFVG, SB), -1 when not used
         private bool fp1m;          // the 1PFVG is found on the 1m series
         private bool sbMode;        // [SB] Draw PFVGsIFVGsAndSB: also the silver bullet FVGs
+        private bool fltAct;        // [ACT] FVG filter Active: only the active FVG (all routed, as with None)
+        private Fvg actF;           // [ACT] the active FVG
         private bool sbLow;         // [SB] silver bullet FVGs found on the 1m series (sbMode, 2m to 15m charts)
         private bool hasH1, hasH2;
         private OteGroup gBear, gBull, gSw;
@@ -618,7 +621,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             ifvgOnly = DrawSelection == FioDrawMode.IFVGs;
             sbMode = DrawSelection == FioDrawMode.PFVGsIFVGsAndSB;
             hideReg = DrawSelection == FioDrawMode.IFVGs || DrawSelection == FioDrawMode.PFVGsAndIFVGs || sbMode;
-            fltOff = FvgFilter == FioFilterMode.None;
+            fltAct = FvgFilter == FioFilterMode.Active;
+            fltOff = FvgFilter == FioFilterMode.None || fltAct;
             fltMid = FvgFilter == FioFilterMode.SweepsAndMid;
             fltRel = FvgFilter == FioFilterMode.Relevant || FvgFilter == FioFilterMode.RecentRelevant;
             fltRecent = FvgFilter == FioFilterMode.RecentRelevant;
@@ -1335,11 +1339,16 @@ namespace NinjaTrader.NinjaScript.Indicators
         private void SbOff(Fvg f)
         {
             f.sb = false;
+            Restyle(f);
+        }
+        // colors, widths and label of the drawings of an FVG after a change of its kind (not while shown as IFVG)
+        private void Restyle(Fvg f)
+        {
             if (f.kept || f.cand)
                 return;
             if (f.rect != null)
             {
-                f.rect.Bg = BgColor(f); // hidden again with PFVGsIFVGsAndSB
+                f.rect.Bg = BgColor(f); // hidden again (PFVGsIFVGsAndSB, FVG filter Active)
                 f.rect.Bd = LnColor(f);
                 f.rect.Bw = Bw(f);
                 f.rect.Txt = FvgLbl(f);
@@ -1434,6 +1443,34 @@ namespace NinjaTrader.NinjaScript.Indicators
             return hit;
         }
 
+        // [ACT] FVG filter Active: the active FVG is the live plain FVG price traded into last (the candle overlaps its
+        // zone; several: the newest). It stays active until price trades into another one or it is closed through (no
+        // longer live: the IFVG logic takes its box)
+        private void ActStep()
+        {
+            Fvg nf = actF;
+            if (nf != null && (nf.end.HasValue || nf.dup != null || !(lfvgs.Contains(nf) || sfvgs.Contains(nf))))
+                nf = null;
+            Fvg best = null;
+            for (int k = 0; k < 2; k++)
+                foreach (Fvg g in k == 0 ? lfvgs : sfvgs)
+                    if (!g.end.HasValue && g.dup == null && !g.kept && !g.cand && bl <= g.hi && bh >= g.lo
+                        && (best == null || g.start > best.start))
+                        best = g;
+            if (best != null)
+                nf = best;
+            bool was = nf != null && nf.act;
+            if (actF != null)
+                actF.act = false;
+            if (nf != null)
+                nf.act = true;
+            if (actF != null && !actF.act)
+                Restyle(actF);
+            if (nf != null && !was)
+                Restyle(nf);
+            actF = nf;
+        }
+
         private void Kill(Fvg f)
         {
             if (f == null) return;
@@ -1526,10 +1563,14 @@ namespace NinjaTrader.NinjaScript.Indicators
             return hid || (RelSmall(f) && !stySeg) || (Attenuation >= (ce ? 4 : 3) && !stySeg) ? Tr(c, 100) : ce ? AttCE(c) : c;
         }
 
-        // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with PFVGsIFVGsAndSB)
+        // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with PFVGsIFVGsAndSB).
+        // [ACT] FVG filter Active: regular FVGs other than the active one and the silver bullet one, in every draw
+        // mode; the active one is shown in the IFVGs draw modes too
         private bool Hidden(Fvg f)
         {
-            return hideReg && (ifvgOnly || (!f.isfp && !f.isifp && !(sbMode && f.sb)));
+            bool reg = !f.isfp && !f.isifp;
+            bool hid = hideReg && (ifvgOnly || (reg && !(sbMode && f.sb)));
+            return fltAct ? (reg && !f.act && !f.sb) || (hid && !f.act) : hid;
         }
 
         // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
@@ -3481,6 +3522,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             UpdFvgs(lfvgs);
             UpdFvgs(sfvgs);
             UpdFvgs(fpfvgs);
+            if (fltAct)
+                ActStep();
 
             // ---- [OTE] pivots: chart timeframe and the two higher timeframes of the ladder
             double oph = PivHi(b0, bi, SwingPivotLeft, SwingPivotRight);
@@ -3884,7 +3927,7 @@ namespace NinjaTrader.NinjaScript.Indicators
         public FioDrawMode DrawSelection { get; set; }
 
         [NinjaScriptProperty]
-        [Display(Name = "FVG filter", GroupName = "Enable / Draw / Filter", Order = 105, Description = "Which FVGs are drawn (1PFVGs and the close-mode IFVG logic are not filtered). Sweeps: the last FVG before a sweep and the first one after it. SweepsAndMid: also the largest FVG near the middle of the arm. Relevant: the first FVG after a sweep; the last one before it only once it becomes an IFVG; FVGs flagged OTE; and the live FVGs within min swing (ATR) x ATR of the price. FVGs too small for a C.E. are drawn lighter and without border, and are hidden once filled unless they formed at a swing high / low or were extended by a merged FVG. Relevant is the slowest filter: every bar it checks all hidden live FVGs. RecentRelevant: as Relevant, but hidden FVGs older than 1000 bars are dropped (they no longer reappear), which keeps it fast on long histories.")]
+        [Display(Name = "FVG filter", GroupName = "Enable / Draw / Filter", Order = 105, Description = "Which FVGs are drawn (1PFVGs and the close-mode IFVG logic are not filtered). Sweeps: the last FVG before a sweep and the first one after it. SweepsAndMid: also the largest FVG near the middle of the arm. Relevant: the first FVG after a sweep; the last one before it only once it becomes an IFVG; FVGs flagged OTE; and the live FVGs within min swing (ATR) x ATR of the price. FVGs too small for a C.E. are drawn lighter and without border, and are hidden once filled unless they formed at a swing high / low or were extended by a merged FVG. Relevant is the slowest filter: every bar it checks all hidden live FVGs. RecentRelevant: as Relevant, but hidden FVGs older than 1000 bars are dropped (they no longer reappear), which keeps it fast on long histories. Active: only the active FVG, the live one price traded into last (when a candle trades into several, the newest). It stays the active one until price trades into another or closes through it (then it is an IFVG). Also with the IFVGs draw modes, e.g. PFVGsIFVGsAndSB plus the active FVG.")]
         public FioFilterMode FvgFilter { get; set; }
 
         [NinjaScriptProperty]

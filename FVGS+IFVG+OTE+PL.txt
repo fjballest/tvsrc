@@ -95,7 +95,8 @@ drawMode = input.string("all", "Draw", options = ["all", "1PFVGs", "IFVGs", "1PF
         "1PFVGs+IFVGs: both.\n1PFVGs+IFVGs+SB: also the silver bullet FVGs (even with Silver bullet off), found on "+
         "the 1m candles and shown on charts up to 15m.\nThe IFVGs modes hide regular FVGs, wick C.E., swing labels "+
         "and signals (alerts keep working).")
-fltMode = input.string("none", "FVG filter", options = ["none", "sweeps", "sweeps&mid", "relevant", "recent relevant"], group = GRP_EN, inline = "dr",
+fltMode = input.string("none", "FVG filter", options = ["none", "sweeps", "sweeps&mid", "relevant", "recent relevant",
+     "active"], group = GRP_EN, inline = "dr",
     tooltip = "Which FVGs are drawn (1PFVGs and the close-mode IFVG logic are not filtered).\n"+
         "A sweep is a bar breaking the last confirmed short-term high / low.\n"+
         "sweeps: the last FVG before the sweep and the first one after it.\n"+
@@ -106,7 +107,10 @@ fltMode = input.string("none", "FVG filter", options = ["none", "sweeps", "sweep
         "are hidden once filled unless they formed at a swing high / low (Swing pivot left / right) or were "+
         "extended by a merged FVG. relevant is the slowest filter: every bar it checks all hidden live FVGs.\n"+
         "recent relevant: as relevant, but hidden FVGs older than 1000 bars are dropped (they no longer "+
-        "reappear), which keeps it fast on long histories.")
+        "reappear), which keeps it fast on long histories.\n"+
+        "active: only the active FVG, the live one price traded into last (when a candle trades into several, "+
+        "the newest). It stays the active one until price trades into another or closes through it (then it "+
+        "is an IFVG). Also with the IFVGs draw modes, e.g. 1PFVGs+IFVGs+SB plus the active FVG.")
 fpMode = input.string("all", "1PFVG filter", options = ["all", "week", "week+fridays", "week+fridays+last"], group = GRP_EN, inline = "dr",
     tooltip = "Which 1st presented FVGs are kept and drawn.\nall: every day's 1PFVG.\nweek: only the week 1PFVGs "+
         "(Mondays).\nweek+fridays: the Monday and the Friday 1PFVGs.\nweek+fridays+last: also the latest 1PFVG, whatever "+
@@ -151,7 +155,8 @@ bool sbMode = drawMode == "1PFVGs+IFVGs+SB"  // [SB] as 1PFVGs+IFVGs, plus the s
 // regular FVGs, wicks, swing labels, signals hidden
 bool hideReg = drawMode == "IFVGs" or drawMode == "1PFVGs+IFVGs" or sbMode
 bool sbEn = sbOn or sbMode  // [SB] silver bullet FVGs tracked
-bool fltOff = fltMode == "none"
+bool fltAct = fltMode == "active"  // [ACT] only the active FVG (all are kept and routed, as with none)
+bool fltOff = fltMode == "none" or fltAct
 bool fltMid = fltMode == "sweeps&mid"
 bool fltRel = fltMode == "relevant" or fltMode == "recent relevant"
 bool fltRecent = fltMode == "recent relevant"   // [REL] hidden FVGs older than relMaxAge bars are dropped
@@ -606,6 +611,7 @@ type FVG
     int dbar = na // [REL] bar index where it was filled
     bool sb = false // [SB] first FVG of a silver bullet window
     bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
+    bool act = false // [ACT] the active FVG (FVG filter active)
 
 // [PERF] bumped whenever an FVG gets a breaker / mitigation block tag, is widened by a merge or a tagged one is
 // drawn: ifvgInherit
@@ -857,9 +863,13 @@ method isDone(FVG f, o, c) =>
 method relSmall(FVG f) =>
     fltRel and not f.isfp and not f.isifp and f.hi - f.lo <= mince
 
-// drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB)
+// drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB).
+// [ACT] FVG filter active: regular FVGs other than the active one and the silver bullet one, in every draw
+// mode; the active one is shown in the IFVGs draw modes too
 method hidden(FVG f) =>
-    hideReg and (ifvgOnly or (not f.isfp and not f.isifp and not (sbMode and f.sb)))
+    bool reg = not f.isfp and not f.isifp
+    bool hid = hideReg and (ifvgOnly or (reg and not (sbMode and f.sb)))
+    fltAct ? (reg and not f.act and not f.sb) or (hid and not f.act) : hid
 
 method bgColor(FVG f) =>
     c = f.islong ? lcol : scol
@@ -1386,12 +1396,11 @@ sbTake(FVG f) =>
         else
             r := (not sbF.dsp and f.dsp and f.hi - f.lo > sbF.hi - sbF.lo and f.sbar - sbF.sbar <= sbNear)
     r
-// [SB] no longer the silver bullet FVG: plain border and label
-method sbOff(FVG f) =>
-    f.sb := false
+// colors, widths and label of the drawings of an FVG after a change of its kind (not while shown as IFVG)
+method restyle(FVG f) =>
     if not f.kept and not f.cand
         if not na(f.rect)
-            f.rect.set_bgcolor(f.bgColor()) // hidden again with 1PFVGs+IFVGs+SB
+            f.rect.set_bgcolor(f.bgColor()) // hidden again (1PFVGs+IFVGs+SB, FVG filter active)
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
@@ -1403,6 +1412,10 @@ method sbOff(FVG f) =>
         if not na(f.celine) and not f.ceOwn
             f.celine.set_color(f.lnColor(true))
     true
+// [SB] no longer the silver bullet FVG: plain border and label
+method sbOff(FVG f) =>
+    f.sb := false
+    f.restyle()
 FVG lastshortfvg = na
 if true
     [hi, lo, fhi, flo] = longFVGHL(dO[1], dC[1], dL[1], dO[2],
@@ -1779,6 +1792,33 @@ if fltRel and barstate.islast
 updfvgs(lfvgs, wl, 1)
 updfvgs(sfvgs, ws, 1)
 updfvgs(fpfvgs, wf, 2)
+
+// [ACT] FVG filter active: the active FVG is the live plain FVG price traded into last (the candle overlaps its
+// zone; several: the newest). It stays active until price trades into another one or it is closed through (no
+// longer live: the IFVG logic takes its box). Live FVGs are in the work lists
+var FVG actF = na
+if fltAct
+    FVG nf = actF
+    if not na(nf) and (nf.lst != 1 or not na(nf.end) or not na(nf.dup))
+        nf := na
+    FVG best = na
+    for k = 0 to 1
+        for g in (k == 0 ? wl : ws)
+            if g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and dL <= g.hi and dH >= g.lo
+                if na(best) or g.start > best.start
+                    best := g
+    if not na(best)
+        nf := best
+    bool was = not na(nf) and nf.act
+    if not na(actF)
+        actF.act := false
+    if not na(nf)
+        nf.act := true
+    if not na(actF) and not actF.act
+        actF.restyle()
+    if not na(nf) and not was
+        nf.restyle()
+    actF := nf
 
 // [OTE] prior leg detection =====================================
 // Pivot sets: one for the chart timeframe and one for each of the next two higher timeframes.

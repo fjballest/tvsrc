@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 14c6b1ca8cc4a1d4d2cd8da9da591b87, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 5ced535adbbd8125405f23eeadd85f7e, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -93,7 +93,8 @@ const PARAMS = [
     ["dofp", "b", true], ["doifvg", "b", true], ["dowick", "b", true], ["sbOn", "b", true],
     ["drawMode", "e", "all", { all: "all", PFVG: "1PFVGs", IFVG: "IFVGs", PFVG_IFVG: "1PFVGs+IFVGs",
         PFVG_IFVG_SB: "1PFVGs+IFVGs+SB" }],
-    ["fltMode", "e", "none", { none: "none", sweeps: "sweeps", sweepsMid: "sweeps&mid", relevant: "relevant", recentRelevant: "recent relevant" }],
+    ["fltMode", "e", "none", { none: "none", sweeps: "sweeps", sweepsMid: "sweeps&mid", relevant: "relevant",
+        recentRelevant: "recent relevant", active: "active" }],
     ["fpMode", "e", "all", { all: "all", week: "week", weekFridays: "week+fridays", weekFridaysLast: "week+fridays+last" }],
     ["attLvl", "n", 2, [1, 0]], ["nqscale", "b", true],
     // FVG Settings
@@ -441,11 +442,12 @@ class FVGSIFVGOTE {
         this.ifvgOnly = P.drawMode === "IFVG";
         this.sbMode = P.drawMode === "PFVG_IFVG_SB"; // [SB] also the silver bullet FVGs
         this.hideReg = P.drawMode === "IFVG" || P.drawMode === "PFVG_IFVG" || this.sbMode;
-        this.fltOff = P.fltMode === "none";
+        this.fltAct = P.fltMode === "active"; // [ACT] only the active FVG (all routed, as with none)
+        this.fltOff = P.fltMode === "none" || this.fltAct;
         this.fltMid = P.fltMode === "sweepsMid";
-        this.fltRel = P.fltMode === "relevant" || P.fltMode === "recent relevant";
+        this.fltRel = P.fltMode === "relevant" || P.fltMode === "recentRelevant";
         // recent relevant: hidden FVGs older than 1000 bars are dropped from relF
-        this.fltRecent = P.fltMode === "recent relevant";
+        this.fltRecent = P.fltMode === "recentRelevant";
         this.flN = 1;
         this.flWin = 25;
         this.styNoFill = P.drawStyle === "boxNoFill";
@@ -475,6 +477,7 @@ class FVGSIFVGOTE {
         this.lfvgs = []; this.sfvgs = []; this.fpfvgs = []; this.keptIf = []; this.pendF = [];
         this.sbLast = -1; // [SB] day and window of the last silver bullet FVG
         this.sbF = null; // [SB] its FVG
+        this.actF = null; // [ACT] the active FVG
         // [REL] live FVGs not shown (yet), small drawn FVGs just filled (swing check), boxes near the price
         this.relF = []; this.relS = []; this.relB = [];
         this.otePL = null; this.otePLb = null; this.otePH = null; this.otePHb = null; // [OTEF] last chart swings
@@ -913,6 +916,7 @@ class FVGSIFVGOTE {
         this.updfvgs(this.lfvgs);
         this.updfvgs(this.sfvgs);
         this.updfvgs(this.fpfvgs);
+        if (this.fltAct) this.actStep();
 
         // ---- [OTE] pivots: chart and higher timeframes
         const oph = pivotHigh(this.H, j, P.pivL, P.pivR);
@@ -1227,7 +1231,7 @@ class FVGSIFVGOTE {
             hi, lo, ce, islong, start, end: null, rect: null, celine: null, isfp: false, iswfp: false, isffp: false, isifp: false, fptmp: false,
             sbar: null, hiln: null, loln: null, kept: false, kdir: 0, khold: null, dup: null, cand: false, own: false, ceOwn: false,
             shown: false, aplus: false, disp: false, dsp: false, brk: false, brkD: 0, mbD: 0,
-            lblD: 0, ote: false, sb: false, oLo: null, oHi: null,
+            lblD: 0, ote: false, sb: false, act: false, oLo: null, oHi: null,
             swp: false, ext: false, dbar: null   // [REL] last FVG before a sweep, extended by a merge, bar filled
         };
     }
@@ -1348,9 +1352,13 @@ class FVGSIFVGOTE {
     isDone(f, o, c) { return f.islong ? (c < f.lo || o < f.lo) : (c > f.hi || o > f.hi); }
     // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
     relSmall(f) { return this.fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= this.P.mince; }
-    // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB)
+    // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB).
+    // [ACT] FVG filter active: regular FVGs other than the active one and the silver bullet one, in every draw
+    // mode; the active one is shown in the IFVGs draw modes too
     hidden(f) {
-        return this.hideReg && (this.ifvgOnly || (!f.isfp && !f.isifp && !(this.sbMode && f.sb)));
+        const reg = !f.isfp && !f.isifp;
+        const hid = this.hideReg && (this.ifvgOnly || (reg && !(this.sbMode && f.sb)));
+        return this.fltAct ? (reg && !f.act && !f.sb) || (hid && !f.act) : hid;
     }
     bgColor(f) {
         const P = this.P;
@@ -1584,9 +1592,13 @@ class FVGSIFVGOTE {
     // [SB] no longer the silver bullet FVG: plain border and label
     sbOff(f) {
         f.sb = false;
+        this.restyle(f);
+    }
+    // colors, widths and label of the drawings of an FVG after a change of its kind (not while shown as IFVG)
+    restyle(f) {
         if (f.kept || f.cand) return;
         if (f.rect) {
-            f.rect.bg = this.bgColor(f); // hidden again with 1PFVGs+IFVGs+SB
+            f.rect.bg = this.bgColor(f); // hidden again (1PFVGs+IFVGs+SB, FVG filter active)
             f.rect.border = this.lnColor(f);
             f.rect.bw = this.bw(f);
             f.rect.text = this.fvgLbl(f);
@@ -1716,6 +1728,24 @@ class FVGSIFVGOTE {
                 this.relB.push(b);
             }
         }
+    }
+    // [ACT] FVG filter active: the active FVG is the live plain FVG price traded into last (the candle overlaps its
+    // zone; several: the newest). It stays active until price trades into another one or it is closed through (no
+    // longer live: the IFVG logic takes its box)
+    actStep() {
+        const live = (g) => g.end === null && g.dup === null && !g.kept && !g.cand;
+        let nf = this.actF;
+        if (nf && (!live(nf) || !(this.lfvgs.includes(nf) || this.sfvgs.includes(nf)))) nf = null;
+        let best = null;
+        for (const g of this.lfvgs.concat(this.sfvgs))
+            if (live(g) && this.l <= g.hi && this.h >= g.lo && (!best || g.start > best.start)) best = g;
+        if (best) nf = best;
+        const was = nf !== null && nf.act;
+        if (this.actF) this.actF.act = false;
+        if (nf) nf.act = true;
+        if (this.actF && !this.actF.act) this.restyle(this.actF);
+        if (nf && !was) this.restyle(nf);
+        this.actF = nf;
     }
     updfvgs(fvgs) {
         const P = this.P;

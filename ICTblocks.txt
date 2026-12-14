@@ -101,7 +101,8 @@ bool sbMode = drawMode == "1PFVGs+IFVGs+SB"  // [SB] as 1PFVGs+IFVGs, plus the s
 // regular FVGs, wicks, swing labels, signals hidden
 bool hideReg = drawMode == "IFVGs" or drawMode == "1PFVGs+IFVGs" or sbMode
 bool sbEn = sbOn or sbMode  // [SB] silver bullet FVGs tracked
-bool fltOff = fltMode == "none"
+bool fltAct = fltMode == "active"  // [ACT] only the active FVG (all are kept and routed, as with none)
+bool fltOff = fltMode == "none" or fltAct
 bool fltMid = fltMode == "sweeps&mid"
 bool fltRel = fltMode == "relevant" or fltMode == "recent relevant"
 bool fltRecent = fltMode == "recent relevant"   // [REL] hidden FVGs older than relMaxAge bars are dropped
@@ -484,6 +485,7 @@ type FVG
     int dbar = na // [REL] bar index where it was filled
     bool sb = false // [SB] first FVG of a silver bullet window
     bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
+    bool act = false // [ACT] the active FVG (FVG filter active)
 
 // [PERF] bumped whenever an FVG gets a breaker / mitigation block tag, is widened by a merge or a tagged one is
 // drawn: ifvgInherit
@@ -687,9 +689,13 @@ method isDone(FVG f, o, c) =>
     f.islong ? (c < f.lo or o < f.lo) : (c>f.hi or o > f.hi)
 
 
-// drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB)
+// drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB).
+// [ACT] FVG filter active: regular FVGs other than the active one and the silver bullet one, in every draw
+// mode; the active one is shown in the IFVGs draw modes too
 method hidden(FVG f) =>
-    hideReg and (ifvgOnly or (not f.isfp and not f.isifp and not (sbMode and f.sb)))
+    bool reg = not f.isfp and not f.isifp
+    bool hid = hideReg and (ifvgOnly or (reg and not (sbMode and f.sb)))
+    fltAct ? (reg and not f.act and not f.sb) or (hid and not f.act) : hid
 
 method bgColor(FVG f) =>
     c = f.islong ? lcol : scol
@@ -1160,12 +1166,11 @@ sbTake(FVG f) =>
         else
             r := (not sbF.dsp and f.dsp and f.hi - f.lo > sbF.hi - sbF.lo and f.sbar - sbF.sbar <= sbNear)
     r
-// [SB] no longer the silver bullet FVG: plain border and label
-method sbOff(FVG f) =>
-    f.sb := false
+// colors, widths and label of the drawings of an FVG after a change of its kind (not while shown as IFVG)
+method restyle(FVG f) =>
     if not f.kept and not f.cand
         if not na(f.rect)
-            f.rect.set_bgcolor(f.bgColor()) // hidden again with 1PFVGs+IFVGs+SB
+            f.rect.set_bgcolor(f.bgColor()) // hidden again (1PFVGs+IFVGs+SB, FVG filter active)
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
@@ -1177,6 +1182,10 @@ method sbOff(FVG f) =>
         if not na(f.celine) and not f.ceOwn
             f.celine.set_color(f.lnColor(true))
     true
+// [SB] no longer the silver bullet FVG: plain border and label
+method sbOff(FVG f) =>
+    f.sb := false
+    f.restyle()
 FVG lastshortfvg = na
 if true
     [hi, lo, fhi, flo] = longFVGHL(open[1], close[1], low[1], open[2],
@@ -1494,6 +1503,33 @@ if fltRel and barstate.islast
 updfvgs(lfvgs, wl, 1)
 updfvgs(sfvgs, ws, 1)
 updfvgs(fpfvgs, wf, 2)
+
+// [ACT] FVG filter active: the active FVG is the live plain FVG price traded into last (the candle overlaps its
+// zone; several: the newest). It stays active until price trades into another one or it is closed through (no
+// longer live: the IFVG logic takes its box). Live FVGs are in the work lists
+var FVG actF = na
+if fltAct
+    FVG nf = actF
+    if not na(nf) and (nf.lst != 1 or not na(nf.end) or not na(nf.dup))
+        nf := na
+    FVG best = na
+    for k = 0 to 1
+        for g in (k == 0 ? wl : ws)
+            if g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and low <= g.hi and high >= g.lo
+                if na(best) or g.start > best.start
+                    best := g
+    if not na(best)
+        nf := best
+    bool was = not na(nf) and nf.act
+    if not na(actF)
+        actF.act := false
+    if not na(nf)
+        nf.act := true
+    if not na(actF) and not actF.act
+        actF.restyle()
+    if not na(nf) and not was
+        nf.restyle()
+    actF := nf
 
 // [OTE] prior leg detection =====================================
 // Pivot sets: one for the chart timeframe and one for each of the next two higher timeframes.
