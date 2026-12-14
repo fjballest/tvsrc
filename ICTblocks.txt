@@ -1097,7 +1097,7 @@ if not na(dePL)
         deSsl.shift()
 
 // IFVG label: sign, inversion count, OTE (and its timeframes), A+
-ifvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd) =>
+ifvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd, bool sb = false) =>
     string t = "IFVG" + (lblSign ? (d < 0 ? "-" : "+") : "")
     if inv > 1
         t += " ×" + str.tostring(inv)
@@ -1107,11 +1107,17 @@ ifvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd) =>
         t += " A+"
     if mbd != 0 and mbd == d
         t += mbd > 0 ? " ↑" : " ↓"
+    if sb
+        t += " SB"
     t
 
 // [MB] arrow direction of an IFVG's FVG
 mbOf(FVG f) =>
     na(f) ? 0 : f.mbD
+
+// [SB] the silver bullet FVG of an IFVG (or the one it was merged into)
+sbOf(FVG f) =>
+    na(f) ? false : f.sb or (not na(f.dup) and f.dup.sb)
 
 // confirmation of a close (or full body) through an FVG
 upBreak(float hi) =>
@@ -1131,7 +1137,8 @@ timeat(int n) =>
 FVG lastlongfvg = na
 // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM, on 1m and 2m charts only (1m only with
 // 1PFVGs+IFVGs+SB, which takes them from the 1m candles up to 15m, see sbLow). sbKey: day and window of the candle that
-// completes the FVG ([1]); sbLast: the window that already has its SB FVG, sbF (failed: sbFail)
+// completes the FVG ([1]); sbLast: the window that already has its SB FVG, sbF.
+// sbF keeps the SB, failed or not, like a 1PFVG
 int sbH = hour(time[1], "America/New_York")
 int sbW = not (timeframe.isminutes and timeframe.in_seconds() <= (sbMode ? 60 : 120)) ? 0
      : sbH == 3 ? 1 : sbH == 10 ? 2 : sbH == 14 ? 3 : 0
@@ -1139,22 +1146,19 @@ int sbKey = ((year(time[1], "America/New_York") * 100 + month(time[1], "America/
      + dayofmonth(time[1], "America/New_York")) * 10 + sbW
 var int sbLast = na
 var FVG sbF = na
-var bool sbFail = false
 int sbNear = 5 // [SB] a displacement FVG up to this many candles after a small SB one takes the SB
 float sbRng = deDispType == "Open to Close" ? math.abs(open - close) : high - low
 bool sbD = sbRng > ta.stdev(sbRng, deStdLen) * deStdX
-if not na(sbF) and not sbFail and not sbLow
-    if sbF.isDone(open, close)
-        sbFail := true
-// [SB] f (shown) may take the SB of its window: the first one, or the SB one failed, or it is small without
-// displacement and f, right after it, is bigger with displacement
+// [SB] f (shown) may take the SB of its window: the first one, or the SB one is small without displacement and f,
+// right after it, is bigger with displacement. Like the 1PFVG, all its candles are in the window: the first one
+// (f.start) opens at the window start or later
 sbTake(FVG f) =>
     bool r = false
-    if sbEn and sbW > 0
+    if sbEn and sbW > 0 and hour(f.start, "America/New_York") == sbH
         if sbKey != nz(sbLast) or na(sbF)
             r := true
         else
-            r := sbFail or (not sbF.dsp and f.dsp and f.hi - f.lo > sbF.hi - sbF.lo and f.sbar - sbF.sbar <= sbNear)
+            r := (not sbF.dsp and f.dsp and f.hi - f.lo > sbF.hi - sbF.lo and f.sbar - sbF.sbar <= sbNear)
     r
 // [SB] no longer the silver bullet FVG: plain border and label
 method sbOff(FVG f) =>
@@ -1219,7 +1223,6 @@ if true
                 f.sb := true
                 sbF := f
                 sbLast := sbKey
-                sbFail := false
         else
             f.kill()
 if true
@@ -1267,7 +1270,6 @@ if true
                 f.sb := true
                 sbF := f
                 sbLast := sbKey
-                sbFail := false
         else 
             f.kill()
 
@@ -1361,10 +1363,6 @@ if sbLow and l1n > 0
             float h1 = l1h.get(j)
             float w1 = l1l.get(j)
             float c1 = l1c.get(j)
-            // the SB FVG failed: a 1m close through it
-            if not na(sbF) and not sbFail
-                if sbF.isDone(o1, c1)
-                    sbFail := true
             float r1 = deDispType == "Open to Close" ? math.abs(o1 - c1) : h1 - w1
             sbMr.push(r1)
             if sbMr.size() > deStdLen
@@ -1384,7 +1382,7 @@ if sbLow and l1n > 0
                 sbMd.shift()
             int nyH = hour(t0, "America/New_York")
             int w = nyH == 3 ? 1 : nyH == 10 ? 2 : nyH == 14 ? 3 : 0
-            if sbMt.size() == 3 and w > 0
+            if sbMt.size() == 3 and w > 0 and hour(sbMt.get(0), "America/New_York") == nyH
                 int key = ((year(t0, "America/New_York") * 100 + month(t0, "America/New_York")) * 100
                      + dayofmonth(t0, "America/New_York")) * 10 + w
                 [lhi, llo, lfhi, lflo] = longFVGHL(sbMo.get(2), sbMc.get(2), sbMl.get(2), sbMo.get(1),
@@ -1397,7 +1395,7 @@ if sbLow and l1n > 0
                 if (isL or isS) and (not deDisp or dsp)
                     float zh = isL ? lhi : shi
                     float zl = isL ? llo : slo
-                    bool take = key != nz(sbLast) or na(sbF) or sbFail or
+                    bool take = key != nz(sbLast) or na(sbF) or
                          (not sbF.dsp and dsp and zh - zl > sbF.hi - sbF.lo and sbMn - nz(sbMfn) <= sbNear)
                     if take
                         if key == nz(sbLast) and not na(sbF)
@@ -1410,7 +1408,6 @@ if sbLow and l1n > 0
                         insertSorted(isL ? lfvgs : sfvgs, f)
                         sbF := f
                         sbLast := key
-                        sbFail := false
                         sbMfn := sbMn
 
 updfvgs(array<FVG> fvgs, array<FVG> work, int lid) =>
@@ -1862,7 +1859,7 @@ ifoConfirm(array<FVG> old, int d) =>
         if d < 0 ? dnBreak(f.lo) : upBreak(f.hi)
             box b = f.adopt(d)
             if not na(b)
-                b.set_text(ifvgTxt(d, 1, false, "", false, mbOf(f)))
+                b.set_text(ifvgTxt(d, 1, false, "", false, mbOf(f), sbOf(f)))
             f.release(true, time)
     old.clear()
 ifoPurge(array<FVG> old, int d) =>
@@ -1962,7 +1959,7 @@ if doifvg and not ifvgswings and not deInv
         gBull.gConfirm() // [OTE]
         ifoConfirm(bullOld, 1)
         bullAp := false
-        ifvgBox.set_text(ifvgTxt(1, 1, false, "", bullAp, mbOf(bullifvg)))
+        ifvgBox.set_text(ifvgTxt(1, 1, false, "", bullAp, mbOf(bullifvg), sbOf(bullifvg)))
         sig := 1
     bool bearOut = false
     if not na(bearifvg) and not na(bearconfirm) and barstate.isconfirmed
@@ -1975,7 +1972,7 @@ if doifvg and not ifvgswings and not deInv
         ifvgBoxb.set_text(na)
     if not na(bearifvg) and barstate.isconfirmed and dnBreak(bearifvg.lo) and na(bearconfirm)
         bearAp := false
-        ifvgBoxb.set_text(ifvgTxt(-1, 1, false, "", bearAp, mbOf(bearifvg)))
+        ifvgBoxb.set_text(ifvgTxt(-1, 1, false, "", bearAp, mbOf(bearifvg), sbOf(bearifvg)))
         bearconfirm := time
         gBear.gConfirm() // [OTE]
         ifoConfirm(bearOld, -1)
@@ -2005,7 +2002,7 @@ if doifvg and not ifvgswings and deInv and barstate.isconfirmed
                     gBull.gCancel() // [OTE] only the first inversion
                     deRecolor(ifvgBox, d, bullifvg)
                 bullAp := false
-                ifvgBox.set_text(ifvgTxt(d, bullInv, false, "", bullAp, mbOf(bullifvg)))
+                ifvgBox.set_text(ifvgTxt(d, bullInv, false, "", bullAp, mbOf(bullifvg), sbOf(bullifvg)))
                 sig := d
     if not na(bearifvg) and bearInv >= 0
         bool brk = bearInv % 2 == 0 ? dnBreak(bearifvg.lo) : upBreak(bearifvg.hi)
@@ -2028,7 +2025,7 @@ if doifvg and not ifvgswings and deInv and barstate.isconfirmed
                     gBear.gCancel() // [OTE] only the first inversion
                     deRecolor(ifvgBoxb, d, bearifvg)
                 bearAp := false
-                ifvgBoxb.set_text(ifvgTxt(d, bearInv, false, "", bearAp, mbOf(bearifvg)))
+                ifvgBoxb.set_text(ifvgTxt(d, bearInv, false, "", bearAp, mbOf(bearifvg), sbOf(bearifvg)))
                 sig := sig == 0 ? d : sig
 
 if doifvg and not ifvgswings and barstate.isconfirmed
@@ -2282,11 +2279,11 @@ else if swOteSig != 0
 
 if doifvg and useOTE
     if bearOteSig != 0 and not na(ifvgBoxb)
-        ifvgBoxb.set_text(ifvgTxt(-1, 1, true, gBear.tags, bearAp, mbOf(bearifvg)))
+        ifvgBoxb.set_text(ifvgTxt(-1, 1, true, gBear.tags, bearAp, mbOf(bearifvg), sbOf(bearifvg)))
         if not isFp(bearifvg)
             ifvgBoxb.set_border_color(oteHighlight)
     if bullOteSig != 0 and not na(ifvgBox)
-        ifvgBox.set_text(ifvgTxt(1, 1, true, gBull.tags, bullAp, mbOf(bullifvg)))
+        ifvgBox.set_text(ifvgTxt(1, 1, true, gBull.tags, bullAp, mbOf(bullifvg), sbOf(bullifvg)))
         if not isFp(bullifvg)
             ifvgBox.set_border_color(oteHighlight)
 

@@ -192,9 +192,9 @@ def noMidOte(txt):
 
 def noApLbl(txt):
     """FVGS+IFVG+OTE4 has lblAp as constant false: drop the ap argument of ifvgTxt (it would be unused)"""
-    a = "ifvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd) =>"
+    a = "ifvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd, bool sb = false) =>"
     assert txt.count(a) == 1, a
-    txt = txt.replace(a, "ifvgTxt(int d, int inv, bool ote, string tags, int mbd) =>")
+    txt = txt.replace(a, "ifvgTxt(int d, int inv, bool ote, string tags, int mbd, bool sb = false) =>")
     txt, n = re.subn(r"(?m)^    if ap and lblAp\n        t \+= \" A\+\"\n", "", txt)
     assert n == 1, "ap and lblAp"
     out = ""
@@ -214,7 +214,7 @@ def noApLbl(txt):
             elif c == "," and depth == 1:
                 commas.append(i)
             i += 1
-        assert len(commas) == 5, txt[m.start():i]
+        assert len(commas) in (5, 6), txt[m.start():i]  # 6: with the sb argument
         out += txt[last:commas[3]]  # drop ", ap"
         last = commas[4]
     return out + txt[last:]

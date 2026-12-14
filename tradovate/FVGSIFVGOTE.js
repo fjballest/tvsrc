@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 4c1985eda536b3902de7477d0b411834, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 14c6b1ca8cc4a1d4d2cd8da9da591b87, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -475,7 +475,6 @@ class FVGSIFVGOTE {
         this.lfvgs = []; this.sfvgs = []; this.fpfvgs = []; this.keptIf = []; this.pendF = [];
         this.sbLast = -1; // [SB] day and window of the last silver bullet FVG
         this.sbF = null; // [SB] its FVG
-        this.sbFail = false; // [SB] closed through
         // [REL] live FVGs not shown (yet), small drawn FVGs just filled (swing check), boxes near the price
         this.relF = []; this.relS = []; this.relB = [];
         this.otePL = null; this.otePLb = null; this.otePH = null; this.otePHb = null; // [OTEF] last chart swings
@@ -832,8 +831,6 @@ class FVGSIFVGOTE {
         }
 
         // ---- FVGs
-        // [SB] the silver bullet FVG failed: a close through it
-        if (this.sbF && !this.sbFail && this.isDone(this.sbF, this.o, this.c)) this.sbFail = true;
         if (Math.floor(this.loc.mod / 60) !== this.fph) { this.hasfp = false; this.hasifp = false; this.fpKept = false; }
         let lastlongfvg = null, lastshortfvg = null;
         if (j >= 3) {
@@ -886,14 +883,13 @@ class FVGSIFVGOTE {
                         this.fpfvgs.push(f);
                         this.clearlastfp();
                     } else if (!this.fponly && !f.isifp && (!P.deDisp || deDispOK)) {
-                        const key = this.sbKey(j); // [SB]
+                        const key = this.sbKey(j, j - fk); // [SB]
                         const sbNew = this.sbTake(f, key);
                         if (this.route(f, sbNew) && sbNew) {
                             if (key === this.sbLast && this.sbF) this.sbOff(this.sbF);
                             f.sb = true;
                             this.sbF = f;
                             this.sbLast = key;
-                            this.sbFail = false;
                         }
                     } else {
                         this.kill(f);
@@ -1019,12 +1015,14 @@ class FVGSIFVGOTE {
                 this.ifsconfirm = j;
                 this.gConfirm(this.gSw);
                 this.swAp = this.deAp(-1);
-                this.setText(this.ifvgBox, this.ifvgTxt(-1, 1, false, "", this.swAp, this.mbOf(this.swFvg)));
+                this.setText(this.ifvgBox, this.ifvgTxt(-1, 1, false, "", this.swAp, this.mbOf(this.swFvg),
+                    this.sbOf(this.swFvg)));
             } else if (this.ifsdir === 1 && this.upBreak(this.ifshi) && this.ifsconfirm === null) {
                 this.ifsconfirm = j;
                 this.gConfirm(this.gSw);
                 this.swAp = this.deAp(1);
-                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, false, "", this.swAp, this.mbOf(this.swFvg)));
+                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, false, "", this.swAp, this.mbOf(this.swFvg),
+                    this.sbOf(this.swFvg)));
             }
             if (this.ifsdir !== 0 && this.ifsconfirm !== null && this.ifvgOut(this.ifsdir, this.ifslo, this.ifshi, "ifsHold")) {
                 this.ifsconfirm = null;
@@ -1052,7 +1050,8 @@ class FVGSIFVGOTE {
                 this.gConfirm(this.gBull);
                 this.ifoConfirm(this.bullOld, 1, j);
                 this.bullAp = this.deAp(1);
-                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, false, "", this.bullAp, this.mbOf(this.bullifvg)));
+                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, false, "", this.bullAp, this.mbOf(this.bullifvg),
+                    this.sbOf(this.bullifvg)));
                 sig = 1;
             }
             if (this.bearifvg && this.bearconfirm !== null && this.ifvgOut(-1, this.bearifvg.lo, this.bearifvg.hi, "bearHold")) {
@@ -1062,7 +1061,8 @@ class FVGSIFVGOTE {
             }
             if (this.bearifvg && this.dnBreak(this.bearifvg.lo) && this.bearconfirm === null) {
                 this.bearAp = this.deAp(-1);
-                this.setText(this.ifvgBoxb, this.ifvgTxt(-1, 1, false, "", this.bearAp, this.mbOf(this.bearifvg)));
+                this.setText(this.ifvgBoxb, this.ifvgTxt(-1, 1, false, "", this.bearAp, this.mbOf(this.bearifvg),
+                    this.sbOf(this.bearifvg)));
                 this.bearconfirm = j;
                 this.gConfirm(this.gBear);
                 this.ifoConfirm(this.bearOld, -1, j);
@@ -1092,7 +1092,8 @@ class FVGSIFVGOTE {
                             this.deRecolor(this.ifvgBox, dd, this.bullifvg);
                         }
                         this.bullAp = this.deAp(dd);
-                        this.setText(this.ifvgBox, this.ifvgTxt(dd, this.bullInv, false, "", this.bullAp, this.mbOf(this.bullifvg)));
+                        this.setText(this.ifvgBox, this.ifvgTxt(dd, this.bullInv, false, "", this.bullAp, this.mbOf(this.bullifvg),
+                            this.sbOf(this.bullifvg)));
                         sig = dd;
                     }
                 }
@@ -1119,7 +1120,8 @@ class FVGSIFVGOTE {
                             this.deRecolor(this.ifvgBoxb, dd, this.bearifvg);
                         }
                         this.bearAp = this.deAp(dd);
-                        this.setText(this.ifvgBoxb, this.ifvgTxt(dd, this.bearInv, false, "", this.bearAp, this.mbOf(this.bearifvg)));
+                        this.setText(this.ifvgBoxb, this.ifvgTxt(dd, this.bearInv, false, "", this.bearAp, this.mbOf(this.bearifvg),
+                            this.sbOf(this.bearifvg)));
                         sig = sig === 0 ? dd : sig;
                     }
                 }
@@ -1161,15 +1163,18 @@ class FVGSIFVGOTE {
         if (P.doifvg && P.useOTE) {
             const hl = this.cB(P.oteHighlight, 0);
             if (bearOteSig !== 0 && this.ifvgBoxb) {
-                this.setText(this.ifvgBoxb, this.ifvgTxt(-1, 1, true, this.gBear.tags, this.bearAp, this.mbOf(this.bearifvg)));
+                this.setText(this.ifvgBoxb, this.ifvgTxt(-1, 1, true, this.gBear.tags, this.bearAp, this.mbOf(this.bearifvg),
+                    this.sbOf(this.bearifvg)));
                 if (!this.isFp(this.bearifvg)) this.ifvgBoxb.border = hl;
             }
             if (bullOteSig !== 0 && this.ifvgBox) {
-                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, true, this.gBull.tags, this.bullAp, this.mbOf(this.bullifvg)));
+                this.setText(this.ifvgBox, this.ifvgTxt(1, 1, true, this.gBull.tags, this.bullAp, this.mbOf(this.bullifvg),
+                    this.sbOf(this.bullifvg)));
                 if (!this.isFp(this.bullifvg)) this.ifvgBox.border = hl;
             }
             if (swOteSig !== 0 && this.ifvgBox) {
-                this.setText(this.ifvgBox, this.ifvgTxt(swOteSig, 1, true, this.gSw.tags, this.swAp, this.mbOf(this.swFvg)));
+                this.setText(this.ifvgBox, this.ifvgTxt(swOteSig, 1, true, this.gSw.tags, this.swAp, this.mbOf(this.swFvg),
+                    this.sbOf(this.swFvg)));
                 if (!this.isFp(this.swFvg)) this.ifvgBox.border = hl;
             }
         }
@@ -1478,7 +1483,7 @@ class FVGSIFVGOTE {
         for (const f of old) {
             if (d < 0 ? this.dnBreak(f.lo) : this.upBreak(f.hi)) {
                 const b = this.adopt(f, d);
-                if (b) this.setText(b, this.ifvgTxt(d, 1, false, "", false, this.mbOf(f)));
+                if (b) this.setText(b, this.ifvgTxt(d, 1, false, "", false, this.mbOf(f), this.sbOf(f)));
                 this.release(f, true, ctime);
             }
         }
@@ -1556,22 +1561,25 @@ class FVGSIFVGOTE {
         return r;
     }
     // [SB] silver bullet windows in New York time (3-4 AM, 10-11 AM, 2-3 PM): day and window of the candle that
-    // completes the FVG ([1]), 0 outside them or above 2m (up to 15m with 1PFVGs+IFVGs+SB: no 1m candles here)
-    sbKey(j) {
+    // completes the FVG ([1]), 0 outside them or above 2m (up to 15m with 1PFVGs+IFVGs+SB: no 1m candles here).
+    // All its candles are in the window, like the 1PFVG: the first one (bar j0) opens there too
+    sbKey(j, j0) {
         const sbOk = this.sbMode ? this.tfsecs <= 900 : this.P.sbOn && this.tfsecs <= 120;
         if (!sbOk || j < 1) return 0; // a 1m / 2m concept, like the 1PFVGs
         const li = localInfo(this.T[j - 1], "America/New_York");
         const hr = Math.floor(li.mod / 60);
         const w = hr === 3 ? 1 : hr === 10 ? 2 : hr === 14 ? 3 : 0;
+        if (Math.floor(localInfo(this.T[j0], "America/New_York").mod / 60) !== hr) return 0;
         return w === 0 ? 0 : li.day * 10 + w;
     }
-    // [SB] the first FVG drawn in the window takes the SB; a later one takes it when the SB one failed, or when the
-    // SB one is small without displacement and the new one, up to 5 candles later, is bigger with displacement
+    // [SB] the first FVG drawn in the window takes the SB and keeps it (failed or not) like a 1PFVG; a later one
+    // takes it only when the SB one is small without displacement and the new one, up to 5 candles later, is
+    // bigger with displacement
     sbTake(f, key) {
         if (key === 0) return false;
         const g = this.sbF;
         if (key !== this.sbLast || !g) return true;
-        return this.sbFail || (!g.dsp && f.dsp && f.hi - f.lo > g.hi - g.lo && f.sbar - g.sbar <= 5);
+        return (!g.dsp && f.dsp && f.hi - f.lo > g.hi - g.lo && f.sbar - g.sbar <= 5);
     }
     // [SB] no longer the silver bullet FVG: plain border and label
     sbOff(f) {
@@ -1790,16 +1798,19 @@ class FVGSIFVGOTE {
         return r;
     }
     dnBreak(lo) { return this.P.deConf === "fullBody" ? Math.max(this.o, this.c) < lo : this.c < lo; }
-    ifvgTxt(d, inv, ote, tags, ap, mbd) {
+    ifvgTxt(d, inv, ote, tags, ap, mbd, sb = false) {
         const P = this.P;
         let t = "IFVG" + (P.lblSign ? (d < 0 ? "-" : "+") : "");
         if (inv > 1) t += " ×" + inv;
         if (ote) t += " OTE" + (P.lblTf && tags !== "" ? " " + tags : "");
         if (ap && P.lblAp) t += " A+";
         if (mbd !== 0 && mbd === d) t += mbd > 0 ? " ↑" : " ↓";
+        if (sb) t += " SB";
         return t;
     }
     mbOf(f) { return f ? f.mbD : 0; }
+    // [SB] the silver bullet FVG of an IFVG (or the one it was merged into)
+    sbOf(f) { return !!f && (!!f.sb || (!!f.dup && !!f.dup.sb)); }
     deKill(fv) {
         const f = fv.dup ? fv.dup : fv;
         if (this.P.deDead === "backToFVG" || f.isfp || f.isifp) {
@@ -2219,9 +2230,12 @@ class FVGSIFVGOTE {
     }
     mbTxt(which, mbd) {
         const P = this.P;
-        return which === 1 ? this.ifvgTxt(1, P.deInv ? this.bullInv : 1, P.useOTE && this.gBull.flagged, this.gBull.tags, this.bullAp, mbd)
-            : which === -1 ? this.ifvgTxt(-1, P.deInv ? this.bearInv : 1, P.useOTE && this.gBear.flagged, this.gBear.tags, this.bearAp, mbd)
-                : this.ifvgTxt(this.ifsdir, 1, P.useOTE && this.gSw.flagged, this.gSw.tags, this.swAp, mbd);
+        return which === 1 ? this.ifvgTxt(1, P.deInv ? this.bullInv : 1, P.useOTE && this.gBull.flagged, this.gBull.tags, this.bullAp, mbd,
+            this.sbOf(this.bullifvg))
+            : which === -1 ? this.ifvgTxt(-1, P.deInv ? this.bearInv : 1, P.useOTE && this.gBear.flagged, this.gBear.tags, this.bearAp, mbd,
+                this.sbOf(this.bearifvg))
+                : this.ifvgTxt(this.ifsdir, 1, P.useOTE && this.gSw.flagged, this.gSw.tags, this.swAp, mbd,
+                    this.sbOf(this.swFvg));
     }
     mbTag(f, b, ib, which) {
         const P = this.P;

@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 4c1985eda536b3902de7477d0b411834). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 14c6b1ca8cc4a1d4d2cd8da9da591b87). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -1301,15 +1301,16 @@ namespace NinjaTrader.NinjaScript.Indicators
 
         // [SB] silver bullet windows in New York time: 3-4 AM, 10-11 AM, 2-3 PM. The first FVG (either bias) drawn
         // whose completing candle ([1]) opens in one of them gets the SB label and border; sbLast: day and window
-        // used, sbF its SB FVG (sbFail: closed through). A later FVG of the window takes the SB when sbF failed, or
-        // when sbF is small without displacement and the new one, up to sbNear candles later, is bigger with it
+        // used, sbF its SB FVG, which keeps the SB (failed or not) like a 1PFVG. A later FVG of the window takes
+        // it only when sbF is small without displacement and the new one, up to sbNear candles later, is bigger
+        // with it
         private TimeZoneInfo nyTz;
         private long sbLast = -1;
         private Fvg sbF;
-        private bool sbFail;
         private const int sbNear = 5;
-        // day and window of the candle that completes the FVG ([1]), 0 outside the windows
-        private long SbKey()
+        // day and window of the candle that completes the FVG ([1]), 0 outside the windows or when its first
+        // candle (opening at first) is not in the window too (all its candles in it, like the 1PFVG)
+        private long SbKey(DateTime first)
         {
             // a 1m / 2m concept, like the 1PFVGs (1m only with PFVGsIFVGsAndSB: the 1m series above, OnSb1mBar)
             if (!(SilverBullet || sbMode) || !isMinutes || tfsecs > (sbMode ? 60 : 120))
@@ -1318,6 +1319,8 @@ namespace NinjaTrader.NinjaScript.Indicators
                 nyTz = FindTz("America/New_York");
             DateTime t = ToZone(BarOpen(1), nyTz);
             int w = t.Hour == 3 ? 1 : t.Hour == 10 ? 2 : t.Hour == 14 ? 3 : 0;
+            if (ToZone(first, nyTz).Hour != t.Hour)
+                return 0;
             return w == 0 ? 0 : ((long)(t.Year * 100 + t.Month) * 100 + t.Day) * 10 + w;
         }
         private bool SbTake(Fvg f, long key)
@@ -1326,7 +1329,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 return false;
             if (key != sbLast || sbF == null)
                 return true;
-            return sbFail || (!sbF.dsp && f.dsp && f.hi - f.lo > sbF.hi - sbF.lo && f.sbar - sbF.sbar <= sbNear);
+            return (!sbF.dsp && f.dsp && f.hi - f.lo > sbF.hi - sbF.lo && f.sbar - sbF.sbar <= sbNear);
         }
         // no longer the silver bullet FVG: plain border and label
         private void SbOff(Fvg f)
@@ -1658,7 +1661,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 if (d < 0 ? DnBreak(f.lo) : UpBreak(f.hi))
                 {
                     GBox b = Adopt(f, d);
-                    if (b != null) BText(b, IfvgTxt(d, 1, false, "", false, MbOf(f)));
+                    if (b != null) BText(b, IfvgTxt(d, 1, false, "", false, MbOf(f), SbOf(f)));
                     Release(f, true, ctime);
                 }
             }
@@ -1932,7 +1935,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             }
             else if (!fponly && !f.isifp && (!DisplacementOnly || f.disp))
             {
-                long key = SbKey(); // [SB]
+                long key = SbKey(BarOpen(bi - f.sbar)); // [SB] f.sbar: its first candle
                 bool sbNew = SbTake(f, key);
                 if (Route(f, sbNew) && sbNew)
                 {
@@ -1941,7 +1944,6 @@ namespace NinjaTrader.NinjaScript.Indicators
                     f.sb = true;
                     sbF = f;
                     sbLast = key;
-                    sbFail = false;
                 }
             }
             else
@@ -2110,17 +2112,20 @@ namespace NinjaTrader.NinjaScript.Indicators
         }
 
         // IFVG label: sign, inversion count, OTE (and its timeframes), A+, mitigation block arrow
-        private string IfvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd)
+        private string IfvgTxt(int d, int inv, bool ote, string tags, bool ap, int mbd, bool sb = false)
         {
             string t = "IFVG" + (LabelSign ? (d < 0 ? "-" : "+") : "");
             if (inv > 1) t += " \u00D7" + inv.ToString();
             if (ote) t += " OTE" + (LabelOteTf && tags != "" ? " " + tags : "");
             if (ap && LabelAPlus) t += " A+";
             if (mbd != 0 && mbd == d) t += mbd > 0 ? " \u2191" : " \u2193";
+            if (sb) t += " SB";
             return t;
         }
 
         private static int MbOf(Fvg f) { return f == null ? 0 : f.mbD; }
+        // [SB] the silver bullet FVG of an IFVG (or the one it was merged into)
+        private static bool SbOf(Fvg f) { return f != null && (f.sb || (f.dup != null && f.dup.sb)); }
 
         // invalidated IFVG: faded (stays as it is) or back to the plain FVG
         private void DeKill(Fvg fv)
@@ -2262,9 +2267,6 @@ namespace NinjaTrader.NinjaScript.Indicators
             if (p < 0 || lfvgs == null) return;
             NinjaTrader.Data.Bars mb = BarsArray[fp1mIdx];
             double o1 = mb.GetOpen(p), c1 = mb.GetClose(p), h1 = mb.GetHigh(p), l1 = mb.GetLow(p);
-            // the SB FVG failed: a 1m close through it
-            if (sbF != null && !sbFail && IsDone(sbF, o1, c1))
-                sbFail = true;
             // displacement (Delivery Engine settings), as the chart rangeL / stdL
             int slen = Math.Max(1, DispStdLength);
             double rng = DisplacementRange == FioRangeType.OpenToClose ? Math.Abs(o1 - c1) : h1 - l1;
@@ -2288,6 +2290,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             int w = t.Hour == 3 ? 1 : t.Hour == 10 ? 2 : t.Hour == 14 ? 3 : 0;
             if (w == 0) return;
             long key = ((long)(t.Year * 100 + t.Month) * 100 + t.Day) * 10 + w;
+            // all its candles in the window, like the 1PFVG: candle [3] opens there too
+            if (ToZone(mb.GetTime(p - 2).AddMinutes(-1), nyTz).Hour != t.Hour) return;
             // candles [1] (p), [2] (p - 1), [3] (p - 2)
             double o2 = mb.GetOpen(p - 1), c2 = mb.GetClose(p - 1);
             double o3 = mb.GetOpen(p - 2), c3 = mb.GetClose(p - 2), h3 = mb.GetHigh(p - 2), l3 = mb.GetLow(p - 2);
@@ -2309,7 +2313,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             }
             bool dsp = sbDsp[1]; // middle candle
             if (f == null || (DisplacementOnly && !dsp)) return;
-            bool take = key != sbLast || sbF == null || sbFail
+            bool take = key != sbLast || sbF == null
                 || (!sbF.dsp && dsp && f.hi - f.lo > sbF.hi - sbF.lo && p - sbFn <= sbNear);
             if (!take) return;
             if (key == sbLast && sbF != null)
@@ -2322,7 +2326,6 @@ namespace NinjaTrader.NinjaScript.Indicators
             InsertSorted(f.islong ? lfvgs : sfvgs, f);
             sbF = f;
             sbLast = key;
-            sbFail = false;
             sbFn = p;
         }
 
@@ -2974,9 +2977,11 @@ namespace NinjaTrader.NinjaScript.Indicators
         // text of the IFVG label (which: 1 bull, -1 bear, 2 swing IFVG) with the mitigation block arrow mbd
         private string MbTxt(int which, int mbd)
         {
-            if (which == 1) return IfvgTxt(1, InversionRules ? bullInv : 1, DetectOte && gBull.flagged, gBull.tags, bullAp, mbd);
-            if (which == -1) return IfvgTxt(-1, InversionRules ? bearInv : 1, DetectOte && gBear.flagged, gBear.tags, bearAp, mbd);
-            return IfvgTxt(ifsdir, 1, DetectOte && gSw.flagged, gSw.tags, swAp, mbd);
+            if (which == 1) return IfvgTxt(1, InversionRules ? bullInv : 1, DetectOte && gBull.flagged, gBull.tags, bullAp, mbd,
+                SbOf(bullifvg));
+            if (which == -1) return IfvgTxt(-1, InversionRules ? bearInv : 1, DetectOte && gBear.flagged, gBear.tags, bearAp, mbd,
+                SbOf(bearifvg));
+            return IfvgTxt(ifsdir, 1, DetectOte && gSw.flagged, gSw.tags, swAp, mbd, SbOf(swFvg));
         }
 
         private void MbTag(Fvg f, Blk b, GBox ib, int which)
@@ -3361,9 +3366,6 @@ namespace NinjaTrader.NinjaScript.Indicators
                 if (!double.IsNaN(ph)) { otePH = ph; otePHb = bi - SwingPivotRight; }
             }
 
-            // [SB] the silver bullet FVG failed: a close through it
-            if (sbF != null && !sbFail && !sbLow && IsDone(sbF, Op(0), Cp(0)))
-                sbFail = true;
 
             // ---- FVG detection (candles [1], [2], [3])
             Fvg lastlongfvg = null;
@@ -3622,14 +3624,14 @@ namespace NinjaTrader.NinjaScript.Indicators
                     ifsconfirm = curTime;
                     GConfirm(gSw);
                     swAp = DeAp(-1);
-                    BText(ifvgBox, IfvgTxt(-1, 1, false, "", swAp, MbOf(swFvg)));
+                    BText(ifvgBox, IfvgTxt(-1, 1, false, "", swAp, MbOf(swFvg), SbOf(swFvg)));
                 }
                 else if (ifsdir == 1 && UpBreak(ifshi) && !ifsconfirm.HasValue)
                 {
                     ifsconfirm = curTime;
                     GConfirm(gSw);
                     swAp = DeAp(1);
-                    BText(ifvgBox, IfvgTxt(1, 1, false, "", swAp, MbOf(swFvg)));
+                    BText(ifvgBox, IfvgTxt(1, 1, false, "", swAp, MbOf(swFvg), SbOf(swFvg)));
                 }
                 if (ifsdir != 0 && ifsconfirm.HasValue && IfvgOut(ifsdir, ifslo, ifshi, ref ifsHold))
                 {
@@ -3664,7 +3666,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     GConfirm(gBull);
                     IfoConfirm(bullOld, 1, curTime);
                     bullAp = DeAp(1);
-                    BText(ifvgBox, IfvgTxt(1, 1, false, "", bullAp, MbOf(bullifvg)));
+                    BText(ifvgBox, IfvgTxt(1, 1, false, "", bullAp, MbOf(bullifvg), SbOf(bullifvg)));
                     sig = 1;
                 }
                 if (bearifvg != null && bearconfirm.HasValue && IfvgOut(-1, bearifvg.lo, bearifvg.hi, ref bearHold))
@@ -3676,7 +3678,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 if (bearifvg != null && DnBreak(bearifvg.lo) && !bearconfirm.HasValue)
                 {
                     bearAp = DeAp(-1);
-                    BText(ifvgBoxb, IfvgTxt(-1, 1, false, "", bearAp, MbOf(bearifvg)));
+                    BText(ifvgBoxb, IfvgTxt(-1, 1, false, "", bearAp, MbOf(bearifvg), SbOf(bearifvg)));
                     bearconfirm = curTime;
                     GConfirm(gBear);
                     IfoConfirm(bearOld, -1, curTime);
@@ -3718,7 +3720,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                                 DeRecolor(ifvgBox, d, bullifvg);
                             }
                             bullAp = DeAp(d);
-                            BText(ifvgBox, IfvgTxt(d, bullInv, false, "", bullAp, MbOf(bullifvg)));
+                            BText(ifvgBox, IfvgTxt(d, bullInv, false, "", bullAp, MbOf(bullifvg), SbOf(bullifvg)));
                             sig = d;
                         }
                     }
@@ -3753,7 +3755,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                                 DeRecolor(ifvgBoxb, d, bearifvg);
                             }
                             bearAp = DeAp(d);
-                            BText(ifvgBoxb, IfvgTxt(d, bearInv, false, "", bearAp, MbOf(bearifvg)));
+                            BText(ifvgBoxb, IfvgTxt(d, bearInv, false, "", bearAp, MbOf(bearifvg), SbOf(bearifvg)));
                             sig = sig == 0 ? d : sig;
                         }
                     }
