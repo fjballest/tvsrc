@@ -657,6 +657,47 @@ var array<FVG> wl = array.new<FVG>()
 var array<FVG> ws = array.new<FVG>()
 var array<FVG> wf = array.new<FVG>()
 
+// [PERF] price index of the FVGs findDup looks at (drawn: lst 1, first presented: lst 2, shown as IFVG: kept),
+// sorted by hi. An FVG is added when it joins one of those lists and again when a merge moves its hi; entries
+// whose FVG left the lists or whose hi changed are skipped, and dropped when the index grows too big
+var array<float> dupK = array.new<float>()
+var array<FVG> dupV = array.new<FVG>()
+var array<float> dupMaxH = array.from(0.0) // tallest FVG indexed (since the last cleanup)
+
+// first index of dupK whose key is at least v (dupK.size() if none)
+dupAt(float v) =>
+    int a = 0
+    int b = dupK.size()
+    while a < b
+        int m = int((a + b) / 2)
+        if dupK.get(m) < v
+            a := m + 1
+        else
+            b := m
+    a
+
+// the index entry i still stands for its FVG
+dupOk(int i) =>
+    FVG g = dupV.get(i)
+    g.hi == dupK.get(i) and (g.lst != 0 or g.kept or g.cand)
+
+dupAdd(FVG f) =>
+    if dupTol > 0 or fltAct
+        if dupK.size() > 4000
+            int n = dupK.size()
+            dupMaxH.set(0, 0.0)
+            for i = n - 1 to 0
+                if not dupOk(i)
+                    dupK.remove(i)
+                    dupV.remove(i)
+                else
+                    dupMaxH.set(0, math.max(dupMaxH.get(0), dupV.get(i).hi - dupV.get(i).lo))
+        dupMaxH.set(0, math.max(dupMaxH.get(0), f.hi - f.lo))
+        int p = dupAt(f.hi)
+        dupK.insert(p, f.hi)
+        dupV.insert(p, f)
+    true
+
 wTouch(FVG f) =>
     if f.lst != 0 and not f.inW
         array<FVG> w = f.lst == 2 ? wf : (f.islong ? wl : ws)
@@ -667,6 +708,7 @@ wTouch(FVG f) =>
 fpAdd(FVG f) =>
     fpfvgs.push(f)
     f.lst := 2
+    dupAdd(f)
     wTouch(f)
 
 // FVG functions =========
@@ -900,6 +942,7 @@ method adopt(FVG fv, int dir) =>
     f.ifCe(f.isfp or f.isifp ? cl : c, f.isfp or f.isifp) // [CE]
     if not f.kept
         keptIf.push(f)
+        dupAdd(f)
     f.kept := true
     f.cand := true
     f.kdir := dir
@@ -977,6 +1020,7 @@ method mergeZone(FVG g, FVG f) =>
         float nl = math.min(g.lo, f.lo)
         g.hi := nh
         g.lo := nl
+        dupAdd(g) // [PERF] its new hi
         g.ce := math.avg(nh, nl)
         f.hi := nh
         f.lo := nl
@@ -1019,6 +1063,7 @@ insertSorted(array<FVG> a, FVG f) =>
     f.shown := true
     a.insert(pos, f)
     f.lst := 1
+    dupAdd(f)
     wTouch(f)
     if f.brkD != 0 or f.mbD != 0
         bumpTags()
@@ -1031,17 +1076,17 @@ findDup(FVG f) =>
     FVG r = na
     float tol = (f.hi - f.lo) * dupTol / 100.0
     if dupTol > 0
-        // drawn FVGs, first presented ones and FVGs whose box is shown as IFVG (they may not be in the other lists)
-        for k = 0 to 3
-            array<FVG> arr = k == 0 ? lfvgs : (k == 1 ? sfvgs : (k == 2 ? fpfvgs : keptIf))
-            int n = arr.size()
-            if n > 0
-                for i = n - 1 to 0
-                    FVG g = arr.get(i)
-                    bool clash = g.kept and g.kdir != (f.islong ? -1 : 1)
-                    if not clash and math.abs(g.hi - f.hi) <= tol and math.abs(g.lo - f.lo) <= tol and (na(r) or g.start > r.start)
-                        r := g
-                        break
+        // drawn FVGs, first presented ones and FVGs whose box is shown as IFVG, from the price index: hi within
+        // tol of f.hi; the latest one (start) wins
+        int n = dupK.size()
+        int i = dupAt(f.hi - tol)
+        while i < n and dupK.get(i) <= f.hi + tol
+            FVG g = dupV.get(i)
+            if dupOk(i)
+                bool clash = g.kept and g.kdir != (f.islong ? -1 : 1)
+                if not clash and math.abs(g.lo - f.lo) <= tol and (na(r) or g.start > r.start)
+                    r := g
+            i += 1
     r
 
 // force: shown whatever the filter (a silver bullet FVG). True when it is drawn as a new FVG
@@ -1587,11 +1632,15 @@ if fltAct
     if not na(nf) and (nf.lst != 1 or not na(nf.end) or not na(nf.dup))
         nf := na
     FVG best = na
-    for k = 0 to 1
-        for g in (k == 0 ? wl : ws)
-            if g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and low <= g.hi and high >= g.lo
-                if na(best) or g.start > best.start
-                    best := g
+    // [PERF] from the price index: hi from the candle low up to its high plus the tallest FVG
+    int an = dupK.size()
+    int ai = dupAt(low)
+    while ai < an and dupK.get(ai) <= high + dupMaxH.get(0)
+        FVG g = dupV.get(ai)
+        if dupOk(ai) and g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and low <= g.hi and high >= g.lo
+            if na(best) or g.start > best.start
+                best := g
+        ai += 1
     if not na(best)
         nf := best
     bool was = not na(nf) and nf.act
