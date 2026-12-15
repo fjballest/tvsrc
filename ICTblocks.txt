@@ -819,6 +819,7 @@ method restore(FVG f) =>
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
+            f.rect.set_text_color(color.black)
             f.rect.set_right(f.endsAt())
             f.rect.set_extend((f.isifp or f.isfp) ? extend.right : extend.none)
     true

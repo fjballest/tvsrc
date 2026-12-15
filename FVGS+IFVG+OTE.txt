@@ -1003,6 +1003,7 @@ method restore(FVG f) =>
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
+            f.rect.set_text_color(color.black)
             f.rect.set_right(f.endsAt())
             f.rect.set_extend((f.isifp or f.isfp) ? extend.right : extend.none)
     true
@@ -1032,7 +1033,8 @@ method adopt(FVG fv, int dir) =>
     f.rect.set_right(time)
     // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
     f.rect.set_text(f.brk or f.mbD != 0 or f.sb ? fvgLbl(f) : "")
-    f.rect.set_text_color(ifvgTxtCol)
+    // [SB] the SB label is plain black, as on the regular FVG labels (no attenuation)
+    f.rect.set_text_color(f.sb ? color.black : ifvgTxtCol)
     f.rect.set_text_size(ifvgtsz)
     f.rect.set_text_halign(ifvgha)
     f.rect.set_text_valign(ifvgva)

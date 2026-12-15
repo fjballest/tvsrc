@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 8aaa6b98b07806a53a1205d6bc3fa4df). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 5362bcb8fee8d811d283a2b2ee21bdb8). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -1636,6 +1636,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     r.Bd = LnColor(f);
                     r.Bw = Bw(f);
                     r.Txt = FvgLbl(f);
+                    r.Tc = CBlack;
                     r.T2 = EndsAt(f);
                     SetExt(r, f.isifp || f.isfp);
                 }
@@ -1674,7 +1675,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             r.T2 = curTime;
             // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
             r.Txt = f.brk || f.mbD != 0 || f.sb ? FvgLbl(f) : "";
-            r.Tc = cIfvgTxt;
+            // [SB] the SB label is plain black, as on the regular FVG labels (no attenuation)
+            r.Tc = f.sb ? CBlack : cIfvgTxt;
             r.Ts = ifvgTs;
             r.Ha = ifvgHa;
             r.Va = ifvgVa;
@@ -3861,19 +3863,22 @@ namespace NinjaTrader.NinjaScript.Indicators
             {
                 if (bearOteSig != 0 && ifvgBoxb != null)
                 {
-                    ifvgBoxb.Txt = IfvgTxt(-1, 1, true, gBear.tags, bearAp, MbOf(bearifvg));
+                    ifvgBoxb.Txt = IfvgTxt(-1, 1, true, gBear.tags, bearAp, MbOf(bearifvg),
+                        SbOf(bearifvg));
                     if (!IsFp(bearifvg)) ifvgBoxb.Bd = cOteHi;
                     Touch(ifvgBoxb);
                 }
                 if (bullOteSig != 0 && ifvgBox != null)
                 {
-                    ifvgBox.Txt = IfvgTxt(1, 1, true, gBull.tags, bullAp, MbOf(bullifvg));
+                    ifvgBox.Txt = IfvgTxt(1, 1, true, gBull.tags, bullAp, MbOf(bullifvg),
+                        SbOf(bullifvg));
                     if (!IsFp(bullifvg)) ifvgBox.Bd = cOteHi;
                     Touch(ifvgBox);
                 }
                 if (swOteSig != 0 && ifvgBox != null)
                 {
-                    ifvgBox.Txt = IfvgTxt(swOteSig, 1, true, gSw.tags, swAp, MbOf(swFvg));
+                    ifvgBox.Txt = IfvgTxt(swOteSig, 1, true, gSw.tags, swAp, MbOf(swFvg),
+                        SbOf(swFvg));
                     if (!IsFp(swFvg)) ifvgBox.Bd = cOteHi;
                     Touch(ifvgBox);
                 }

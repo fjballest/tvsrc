@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 8aaa6b98b07806a53a1205d6bc3fa4df, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 5362bcb8fee8d811d283a2b2ee21bdb8, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -1439,6 +1439,7 @@ class FVGSIFVGOTE {
                 f.rect.border = this.lnColor(f);
                 f.rect.bw = this.bw(f);
                 f.rect.text = this.fvgLbl(f);
+                f.rect.textCol = col("#000000", 0);
                 f.rect.right = this.endsAt(f);
                 f.rect.extend = (f.isifp || f.isfp) ? "right" : "none";
             }
@@ -1470,7 +1471,8 @@ class FVGSIFVGOTE {
         f.rect.right = this.j;
         // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
         f.rect.text = f.brk || f.mbD !== 0 || f.sb ? this.fvgLbl(f) : "";
-        f.rect.textCol = this.ifvgTxtCol;
+        // [SB] the SB label is plain black, as on the regular FVG labels (no attenuation)
+        f.rect.textCol = f.sb ? col("#000000", 0) : this.ifvgTxtCol;
         this.textFmt(f.rect);
         if (f.isfp || f.isifp) // [CE]
             this.ifCe(f, f.isifp ? P.ilnfpcol : (f.iswfp ? P.lnwfpcol : f.isffp ? P.lnffpcol : P.lnfpcol), 20);
