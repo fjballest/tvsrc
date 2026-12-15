@@ -176,6 +176,7 @@ G_IFVG = "IFVG Settings"
 var doifvgalert = false
 showSignals = false
 showIfvgLbl = true
+color fvgTxtCol = color.black // labels of the plain FVG boxes (set always: TV's default is not black)
 color ifvgTxtCol = showIfvgLbl ? attB(color.black) : color.new(color.black, 100)
 lblTf = true
 lblSign = true
@@ -819,7 +820,7 @@ method restore(FVG f) =>
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
-            f.rect.set_text_color(color.black)
+            f.rect.set_text_color(fvgTxtCol)
             f.rect.set_right(f.endsAt())
             f.rect.set_extend((f.isifp or f.isfp) ? extend.right : extend.none)
     true
@@ -1221,6 +1222,7 @@ method restyle(FVG f) =>
             f.rect.set_border_color(f.lnColor())
             f.rect.set_border_width(f.bw())
             f.rect.set_text(fvgLbl(f))
+            f.rect.set_text_color(fvgTxtCol)
         if not na(f.hiln)
             f.hiln.set_color(f.lnColor())
             f.hiln.set_width(f.bw())
