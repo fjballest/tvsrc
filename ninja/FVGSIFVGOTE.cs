@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 5ced535adbbd8125405f23eeadd85f7e). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 ab86672e71f1bebe90785465a587ad6f). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -1665,13 +1665,14 @@ namespace NinjaTrader.NinjaScript.Indicators
             else
             {
                 r.Bg = Tr(c, AttT(IfvgFillTransparency));
-                r.Bd = Tr(c, AttTB(IfvgBorderTransparency));
-                r.Bw = AttW(2);
+                // [SB] the silver bullet FVG keeps its SB border
+                r.Bd = f.sb ? cSb : Tr(c, AttTB(IfvgBorderTransparency));
+                r.Bw = f.sb ? Math.Max(AttW(2), SbWidth) : AttW(2);
                 SetExt(r, false);
             }
             r.T2 = curTime;
-            // an unconfirmed candidate keeps its B / M / BM label (confirming it sets the IFVG label)
-            r.Txt = f.brk || f.mbD != 0 ? FvgLbl(f) : "";
+            // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
+            r.Txt = f.brk || f.mbD != 0 || f.sb ? FvgLbl(f) : "";
             r.Tc = cIfvgTxt;
             r.Ts = ifvgTs;
             r.Ha = ifvgHa;

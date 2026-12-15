@@ -971,12 +971,13 @@ method adopt(FVG fv, int dir) =>
         f.rect.set_extend(extend.right)
     else
         f.rect.set_bgcolor(color.new(c, ifvgTrans))
-        f.rect.set_border_color(color.new(c, borderTrans))
-        f.rect.set_border_width(attW(2))
+        // [SB] the silver bullet FVG keeps its SB border
+        f.rect.set_border_color(f.sb ? sbCol : color.new(c, borderTrans))
+        f.rect.set_border_width(f.sb ? math.max(attW(2), sbWid) : attW(2))
         f.rect.set_extend(extend.none)
     f.rect.set_right(time)
-    // an unconfirmed candidate keeps its B / M / BM label (confirming it sets the IFVG label)
-    f.rect.set_text(f.brk or f.mbD != 0 ? fvgLbl(f) : "")
+    // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
+    f.rect.set_text(f.brk or f.mbD != 0 or f.sb ? fvgLbl(f) : "")
     f.rect.set_text_color(ifvgTxtCol)
     f.rect.set_text_size(ifvgtsz)
     f.rect.set_text_halign(ifvgha)

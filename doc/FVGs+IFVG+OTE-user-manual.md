@@ -95,7 +95,7 @@ With **Silver bullet** on (Enable / Draw / Filter, on by default), on 1m and 2m 
 
 Only an FVG that is actually drawn takes the SB: 1PFVGs and FVGs merged into an older one do not use it up, and the SB FVG is drawn even when the FVG filter would hide it. Like a 1PFVG, the SB FVG keeps the SB for the rest of the window and after it, also when it fails (a candle opens or closes through it) or inverts: as an IFVG its label ends in `SB`. The only exception: a later FVG of the same window takes the SB from it (the old one loses its `SB` label and border) when the SB FVG is small and has no displacement, and the new one forms right next to it (its first candle up to 5 candles after the first candle of the SB one), is bigger, and has displacement: its middle candle is larger than the Delivery Engine length / strength (100 candles, 4 standard deviations of the open-to-close size by default; these inputs apply whether or not the other Delivery Engine options are on; FVGs+IFVG+OTE4 uses those defaults).
 
-Once the SB FVG has displacement, it keeps the SB. 1PFVGs keep their own look, and an SB FVG that becomes an IFVG takes the IFVG look, with `SB` at the end of the IFVG label. Also in FVGs+IFVG+OTE4, FVGs+IFVG+OTE+PL and the NinjaTrader and Tradovate ports.
+Once the SB FVG has displacement, it keeps the SB. 1PFVGs keep their own look, and an SB FVG that becomes an IFVG takes the IFVG look, with `SB` at the end of the IFVG label. While it is only an IFVG candidate (the latest FVG, not yet closed through) it keeps the SB border and label. Also in FVGs+IFVG+OTE4, FVGs+IFVG+OTE+PL and the NinjaTrader and Tradovate ports.
 
 ### Labels
 

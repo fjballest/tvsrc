@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 5ced535adbbd8125405f23eeadd85f7e, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 ab86672e71f1bebe90785465a587ad6f, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -1462,13 +1462,14 @@ class FVGSIFVGOTE {
             f.rect.extend = "right";
         } else {
             f.rect.bg = this.cF(cc, P.ifvgTrans);
-            f.rect.border = this.cBx(cc, P.borderTrans);
-            f.rect.bw = this.attW(2);
+            // [SB] the silver bullet FVG keeps its SB border
+            f.rect.border = f.sb ? col(P.sbCol, 0) : this.cBx(cc, P.borderTrans);
+            f.rect.bw = f.sb ? Math.max(this.attW(2), P.sbWid) : this.attW(2);
             f.rect.extend = "none";
         }
         f.rect.right = this.j;
-        // an unconfirmed candidate keeps its B / M / BM label (confirming it sets the IFVG label)
-        f.rect.text = f.brk || f.mbD !== 0 ? this.fvgLbl(f) : "";
+        // an unconfirmed candidate keeps its B / M / BM / SB label (confirming it sets the IFVG label)
+        f.rect.text = f.brk || f.mbD !== 0 || f.sb ? this.fvgLbl(f) : "";
         f.rect.textCol = this.ifvgTxtCol;
         this.textFmt(f.rect);
         if (f.isfp || f.isifp) // [CE]
