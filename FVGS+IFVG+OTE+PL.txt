@@ -610,6 +610,7 @@ type FVG
     bool ext = false // [REL] extended by a merged duplicate
     int dbar = na // [REL] bar index where it was filled
     bool sb = false // [SB] first FVG of a silver bullet window
+    bool in1m = false // [SB] [1PF] found on the 1m candles (sbLow, fpLow)
     bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
     bool act = false // [ACT] the active FVG (FVG filter active)
 
@@ -1611,6 +1612,7 @@ if fpLow and l1n > 0
                     FVG f = isL ? FVG.new(lhi, llo, math.avg(lhi, llo), true, fpT.get(0))
                          : FVG.new(shi, slo, math.avg(shi, slo), false, fpT.get(0))
                     f.sbar := bar_index
+                    f.in1m := true
                     if ifpWin
                         f.isifp := true
                         f.fptmp := fpfvgs.last().fptmp
@@ -1689,6 +1691,7 @@ if sbLow and l1n > 0
                             sbF.sbOff()
                         FVG f = FVG.new(zh, zl, math.avg(zh, zl), isL, sbMt.get(0))
                         f.sbar := bar_index
+                        f.in1m := true
                         f.dsp := dsp
                         f.disp := dsp
                         f.sb := true
@@ -1711,8 +1714,10 @@ updfvgs(array<FVG> fvgs, array<FVG> work, int lid) =>
                 continue
             i += 1
             isdone = not na(f.end)
-            // check if filled
-            if not isdone and f.isDone(dO,dC)
+            // check if filled. On the chart candle where an FVG from the 1m candles completed (its third 1m candle
+            // closed after the chart candle opened) only the close counts: the open comes before the gap
+            bool now1m = f.in1m and f.start + 180000 > time
+            if not isdone and f.isDone(now1m ? dC : dO, dC)
                 f.end := f.endsAt()
                 // [REL] small FVG filled: hidden later unless it formed at a swing
                 if f.relSmall() and not f.swp and not f.ext and not f.kept and not f.cand

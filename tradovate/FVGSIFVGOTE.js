@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 a8de631bb09dce22e01509faa3e0c6a3, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 8aaa6b98b07806a53a1205d6bc3fa4df, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install

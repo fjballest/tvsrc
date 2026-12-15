@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 a8de631bb09dce22e01509faa3e0c6a3). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 8aaa6b98b07806a53a1205d6bc3fa4df). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -138,6 +138,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             public int khold = -1; // [HOLD] kept IFVG: bar of the first close back through
             public Fvg dup;
             public bool cand, own, shown, aplus, disp, brk;
+            public bool in1m; // [SB] [1PF] found on the 1m candles (sbLow, fp1m)
             public bool dsp; // [SB] displacement middle candle (whatever the Delivery Engine options)
             public bool ceOwn; // [CE] the C.E. line exists only because of the IFVG (the FVG one is not drawn)
             public int brkD, mbD;
@@ -2071,9 +2072,11 @@ namespace NinjaTrader.NinjaScript.Indicators
             for (int i = 0; i < fvgs.Count; i++)
             {
                 Fvg f = fvgs[i];
-                // check if filled
+                // check if filled. On the chart candle where an FVG from the 1m candles completed (its third 1m candle
+                // closed after the chart candle opened) only the close counts: the open comes before the gap
+                bool now1m = f.in1m && f.start.AddMinutes(2) > BarOpen(0);
                 bool isdone = f.end.HasValue;
-                if (!f.end.HasValue && IsDone(f, bo, bc))
+                if (!f.end.HasValue && IsDone(f, now1m ? bc : bo, bc))
                 {
                     f.end = EndsAt(f);
                     // [REL] small FVG filled: hidden later unless it formed at a swing
@@ -2270,6 +2273,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             if (f == null) return;
             f.start = mb.GetTime(p - 3);
             f.sbar = Math.Max(bi, 0);
+            f.in1m = true;
             if (ifpWin)
             {
                 f.isifp = true;
@@ -2362,6 +2366,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 SbOff(sbF);
             f.start = mb.GetTime(p - 2); // as the 1PFVG one: the time of candle [3] (Ninja bar time)
             f.sbar = Math.Max(bi, 0);
+            f.in1m = true;
             f.dsp = dsp;
             f.disp = dsp;
             f.sb = true;
