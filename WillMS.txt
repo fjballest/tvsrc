@@ -13,6 +13,8 @@ indicator("WillMS", overlay=true, max_labels_count=500)
 // at the close of the next bar that is not inside, and it is circled
 // then (on its own bar) with a dot (a text glyph: much smaller than
 // label.style_circle) that grows when the point becomes IT or LT.
+// Optionally (FVGs group) a STH / STL made while balancing an FVG, i.e.
+// trading back into it, is an ITH / ITL as well (not an LW rule).
 
 GS = "WillMS"
 markTxt = input.string("●", "Mark", options = ["●", "•", "○", "◦"], group = GS,
@@ -26,6 +28,22 @@ itSize = input.string(size.small, "", options = [size.tiny, size.small, size.nor
 showLT = input.bool(true, "Long-term", group = GS, inline = "lt")
 ltSize = input.string(size.normal, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "lt")
+GF = "FVGs"
+fvgIT = input.bool(false, "ITH / ITL when balancing an FVG", group = GF,
+     tooltip = "A STH whose high trades into a live bearish FVG (one no candle opened or closed "
+     + "above yet, and that candle did not close above it either) is an ITH too; a STL "
+     + "into a bullish FVG, an ITL. They count as ITs for the LT level. "
+     + "FVGs as in FVGS+IFVG+OTE.")
+var minfvgIn = input.float(3, "Size: min", minval = 1, maxval = 1000, group = GF, inline = "sz",
+    tooltip = "Minimum FVG size (points) to be valid.")
+var maxfvgIn = input.float(10000, "max", minval = 100, group = GF, inline = "sz",
+    tooltip = "Ignore FVGs larger than this (buggy data with huge gaps).")
+var maxfvgs = input.int(200, "keep", minval = 2, maxval = 500, group = GF, inline = "sz",
+    tooltip = "Number of FVGs to keep.")
+nqscale = input.bool(true, "Scale sizes using NQ sizes as reference", group = GF,
+    tooltip = "Sizes in points are set for NQ. On: they are scaled for the chart "
+        + "instrument by a fixed factor, its typical range relative to NQ: ES 0.2, YM 1.3, RTY 0.1, DAX 0.7 "
+        + "(and their micros and CFDs); other instruments keep them as given.")
 GC = "Colors"
 stHiCol = input.color(color.new(color.gray, 20), "ST high", group = GC, inline = "st")
 stLoCol = input.color(color.new(color.gray, 20), "low", group = GC, inline = "st")
@@ -39,6 +57,7 @@ type Pt
     float p
     int t
     int lvl = 0
+    bool fvg = false // IT because it balanced an FVG
     label lb = na
 
 shown(int lvl) =>
@@ -51,7 +70,7 @@ mark(Pt pt, bool hi, int lvl) =>
     col = lvl == 1 ? (hi ? stHiCol : stLoCol) :
          lvl == 2 ? (hi ? itHiCol : itLoCol) : (hi ? ltHiCol : ltLoCol)
     sz = lvl == 1 ? stSize : lvl == 2 ? itSize : ltSize
-    tip = nm + " " + str.tostring(pt.p, format.mintick)
+    tip = nm + " " + str.tostring(pt.p, format.mintick) + (pt.fvg ? " (FVG)" : "")
     if shown(lvl)
         if na(pt.lb)
             pt.lb := label.new(pt.t, pt.p, markTxt, xloc = xloc.bar_time, yloc = yloc.price,
@@ -63,8 +82,8 @@ mark(Pt pt, bool hi, int lvl) =>
             label.set_tooltip(pt.lb, tip)
     true
 
-// Add pt to the last three points of its kind; true if the middle one
-// is now a swing of the next level (beyond both neighbours).
+// Keep the last three points of a, pt the newest; true if the middle
+// one is now a swing of the next level (beyond both neighbours).
 addPt(array<Pt> a, Pt pt, bool hi) =>
     a.push(pt)
     if a.size() > 3
@@ -77,38 +96,154 @@ addPt(array<Pt> a, Pt pt, bool hi) =>
         piv := hi ? p1 > p0 and p1 > p2 : p1 < p0 and p1 < p2
     piv
 
-// Last three bars that were not inside bars.
+// FVGs, as in FVGS+IFVG+OTE (its longFVGHL / shortFVGHL, isDone and
+// nqScale): a bullish one from candles [3] to [1] spans high[3] to
+// low[1], widened over body gaps (suspension blocks); it is done once a
+// candle opens or closes below it (bearish: above it).
+type FVG
+    float hi
+    float lo
+    bool islong
+
+longFVGHL(o1,c1,l1,o2,c2,o3,c3,h3) =>
+    hi = l1
+    lo = h3
+    blow1 = math.min(o1,c1)
+    bhi2 = math.max(o2,c2)
+    blow2 = math.min(o2,c2)
+    bhi3 = math.max(o3,c3)
+    // include suspension blocks
+    fhi = hi
+    flo = lo
+    if bhi3 < blow2
+        lo := bhi3
+    if blow1 > bhi2
+        hi := blow1
+    [hi,lo, fhi, flo]
+
+shortFVGHL(o1,c1,h1,o2,c2,o3,c3,l3) =>
+    hi = l3
+    lo = h1
+    blow3 = math.min(o3,c3)
+    bhi2 = math.max(o2,c2)
+    blow2 = math.min(o2,c2)
+    bhi1 = math.max(o1,c1)
+    // include suspension blocks
+    fhi = hi
+    flo = lo
+    if blow3 > bhi2
+        hi := blow3
+    if bhi1 < blow2
+        lo := bhi1
+    [hi, lo, fhi, flo]
+
+method isDone(FVG f, o, c) =>
+    f.islong ? (c < f.lo or o < f.lo) : (c>f.hi or o > f.hi)
+
+// [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
+// factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
+// instruments not in the table keep the sizes as given
+nqScale() =>
+    array<string> nms = array.from("NQ", "MNQ", "NNQ", "NAS100", "US100", "USTEC", "NDX", "NQ100",
+         "ES", "MES", "US500", "SPX", "SP500", "US30", "YM", "MYM", "DJI", "WS30", "DJ30",
+         "RTY", "M2K", "US2000", "RUT", "FDAX", "FDXM", "FDXS", "DAX", "GER40", "DE40", "GER30", "DE30", "DEU40")
+    array<float> ks = array.from(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+         0.2, 0.2, 0.2, 0.2, 0.2, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3,
+         0.1, 0.1, 0.1, 0.1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+    bool fut = syminfo.type == "futures"
+    string s = str.upper(fut ? syminfo.root : syminfo.ticker)
+    float r = 1.0
+    for [i, nm] in nms
+        if fut ? s == nm : str.startswith(s, nm)
+            r := ks.get(i)
+            break
+    r
+var float sizeK = nqscale ? nqScale() : 1.0
+float minfvg = minfvgIn * sizeK
+float maxfvg = maxfvgIn * sizeK
+
+// Live FVGs (not done), oldest first.
+var fvgs = array.new<FVG>()
+
+// Add the FVG of candles [3] to [1], if any, then drop the FVGs this
+// candle is done with. True for a high (hi) / low that traded into a
+// live bearish / bullish FVG this candle did not close through.
+fvgStep() =>
+    [lhi, llo, lfhi, lflo] = longFVGHL(open[1], close[1], low[1], open[2],
+         close[2], open[3], close[3], high[3])
+    if lfhi - lflo > minfvg and lfhi - lflo < maxfvg
+        fvgs.push(FVG.new(lhi, llo, true))
+    [shi, slo, sfhi, sflo] = shortFVGHL(open[1], close[1], high[1], open[2],
+         close[2], open[3], close[3], low[3])
+    if sfhi - sflo > minfvg and sfhi - sflo < maxfvg
+        fvgs.push(FVG.new(shi, slo, false))
+    if fvgs.size() > maxfvgs
+        fvgs.shift()
+    bool balH = false
+    bool balL = false
+    int i = 0
+    while i < fvgs.size()
+        f = fvgs.get(i)
+        if f.isDone(open, close)
+            fvgs.remove(i)
+            continue
+        i += 1
+        if f.islong and low <= f.hi
+            balL := true
+        if not f.islong and high >= f.lo
+            balH := true
+    [balH, balL]
+
+// Last three bars that were not inside bars, and whether their high /
+// low balanced an FVG.
 var bh = array.new<float>()
 var bl = array.new<float>()
 var bt = array.new<int>()
+var bfh = array.new<bool>()
+var bfl = array.new<bool>()
 // Last three points at each level, highs and lows.
 var sth = array.new<Pt>()
 var stl = array.new<Pt>()
 var ith = array.new<Pt>()
 var itl = array.new<Pt>()
 
-// pt is a new ST point: circle it and promote along the levels.
-swing(Pt pt, bool hi) =>
+// pt becomes IT: circle it and check the LT level.
+toIT(Pt pt, bool hi) =>
+    mark(pt, hi, 2)
+    if addPt(hi ? ith : itl, pt, hi)
+        mark((hi ? ith : itl).get(1), hi, 3)
+    true
+
+// pt is a new ST point: circle it and promote along the levels. With
+// fvg (it balanced an FVG and fvgIT is on) it is IT at once.
+swing(Pt pt, bool hi, bool fvg) =>
     mark(pt, hi, 1)
     if addPt(hi ? sth : stl, pt, hi)
         ip = (hi ? sth : stl).get(1)
-        mark(ip, hi, 2)
-        if addPt(hi ? ith : itl, ip, hi)
-            mark((hi ? ith : itl).get(1), hi, 3)
+        if ip.lvl < 2
+            toIT(ip, hi)
+    if fvg and fvgIT
+        pt.fvg := true
+        toIT(pt, hi)
     true
 
+[balH, balL] = fvgStep()
 if barstate.isconfirmed
     inside = bh.size() > 0 and high <= bh.last() and low >= bl.last()
     if not inside
         bh.push(high)
         bl.push(low)
         bt.push(time)
+        bfh.push(balH)
+        bfl.push(balL)
         if bh.size() > 3
             bh.shift()
             bl.shift()
             bt.shift()
+            bfh.shift()
+            bfl.shift()
         if bh.size() == 3
             if bh.get(1) > bh.get(0) and bh.get(1) > bh.get(2)
-                swing(Pt.new(bh.get(1), bt.get(1)), true)
+                swing(Pt.new(bh.get(1), bt.get(1)), true, bfh.get(1))
             if bl.get(1) < bl.get(0) and bl.get(1) < bl.get(2)
-                swing(Pt.new(bl.get(1), bt.get(1)), false)
+                swing(Pt.new(bl.get(1), bt.get(1)), false, bfl.get(1))
