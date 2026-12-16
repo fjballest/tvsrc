@@ -11,22 +11,26 @@ indicator("WillMS", overlay=true, max_labels_count=500)
 // Inside bars (high and low within the last bar that was not inside)
 // are ignored. Outside bars count as ordinary bars. A point is known
 // at the close of the next bar that is not inside, and it is circled
-// then (on its own bar) with a dot (a text glyph: much smaller than
-// label.style_circle) that grows when the point becomes IT or LT.
+// then (on its own bar) with a mark (a text glyph: much smaller than
+// label.style_circle), its glyph and size set per level.
 // Optionally (FVGs group) a STH / STL made while balancing an FVG, i.e.
 // trading back into it, is an ITH / ITL as well (not an LW rule).
 
 GS = "WillMS"
-markTxt = input.string("●", "Mark", options = ["●", "•", "○", "◦"], group = GS,
-     tooltip = "Text glyph drawn at each point; its size is set per level below")
 showST = input.bool(true, "Short-term", group = GS, inline = "st")
 stSize = input.string(size.tiny, "", options = [size.tiny, size.small, size.normal, size.large],
+     group = GS, inline = "st")
+stMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
      group = GS, inline = "st")
 showIT = input.bool(true, "Intermediate", group = GS, inline = "it")
 itSize = input.string(size.small, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "it")
+itMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
+     group = GS, inline = "it")
 showLT = input.bool(true, "Long-term", group = GS, inline = "lt")
 ltSize = input.string(size.normal, "", options = [size.tiny, size.small, size.normal, size.large],
+     group = GS, inline = "lt")
+ltMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
      group = GS, inline = "lt")
 GF = "FVGs"
 fvgIT = input.bool(false, "ITH / ITL when balancing an FVG", group = GF,
@@ -70,13 +74,15 @@ mark(Pt pt, bool hi, int lvl) =>
     col = lvl == 1 ? (hi ? stHiCol : stLoCol) :
          lvl == 2 ? (hi ? itHiCol : itLoCol) : (hi ? ltHiCol : ltLoCol)
     sz = lvl == 1 ? stSize : lvl == 2 ? itSize : ltSize
+    mk = lvl == 1 ? stMark : lvl == 2 ? itMark : ltMark
     tip = nm + " " + str.tostring(pt.p, format.mintick) + (pt.fvg ? " (FVG)" : "")
     if shown(lvl)
         if na(pt.lb)
-            pt.lb := label.new(pt.t, pt.p, markTxt, xloc = xloc.bar_time, yloc = yloc.price,
+            pt.lb := label.new(pt.t, pt.p, mk, xloc = xloc.bar_time, yloc = yloc.price,
                  style = label.style_label_center, color = color.new(color.white, 100),
                  textcolor = col, size = sz, tooltip = tip)
         else
+            label.set_text(pt.lb, mk)
             label.set_textcolor(pt.lb, col)
             label.set_size(pt.lb, sz)
             label.set_tooltip(pt.lb, tip)
