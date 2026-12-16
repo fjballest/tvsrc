@@ -20,6 +20,9 @@ var docote = input.bool(true, "candle OTE", group=GS, inline="en3",
      + "its high, where the live candle may retrace to for an OTE on it; down-close candle: measured up from its low. A tiny body (30% of the range at most) near the high (long down wick) counts as up-close, near the low (long up wick) as down-close. "
      + "If the last closed candle closed the same way as the one before and did not retrace to its 50%, the OTE of "
      + "the one before is kept, only that once.")
+var docmt = input.bool(false, "candle MT", group=GS, inline="en3",
+     tooltip="Candle mean threshold: a small segment (MT color in the Wicks section) at the 50% of the last closed "
+     + "candle (its whole range, high to low), drawn while the next candle is live, like the candle OTE segments.")
 var badatr = input.float(6, "ignore wicks longer than (daily ATRs)", minval = 0, step = 0.5, group = GS,
     tooltip = "Bad data: for the fib retracements and the HTF OTEs, a wick longer than this many daily ATRs is taken "+
         "as a bad print and the candle's high or low is taken at its body. 0: off.")
@@ -31,6 +34,7 @@ var bool nqscale = input.bool(true, "Scale sizes using NQ sizes as reference", g
 wick_width = input.int(2, "Wick Width", group = GW, minval=1, maxval=10, inline="w")
 wick_color = input.color(color.gray, "color", group = GW, inline = "w")
 cote_color = input.color(color.green, "OTE", group = GW, inline = "w", tooltip = "color of the candle OTE segments")
+cmt_color = input.color(color.red, "MT", group = GW, inline = "w", tooltip = "color of the candle MT segment")
 var minwickIn = input.float(15, "wick CE sz", inline = "wick", group = GW)
 var wickdx = input.int(1, "bars",  inline = "wick", group=GW, 
      tooltip="0 for auto or number of bars for segment width")
@@ -487,6 +491,15 @@ if barstate.islast
         for r in (big ? array.from(0.62, 0.705, 0.79) : array.from(0.62, 0.79))
             float p = cDir == 1 ? cH1 - r * (cH1 - cL1) : cL1 + r * (cH1 - cL1)
             coteLns.push(line.new(bar_index - ck, p, bar_index + 1, p, color = cote_color, width = 1))
+
+// candle MT: the 50% of the last closed candle's whole range (high to low), for the live candle
+var line cmtLn = na
+if barstate.islast
+    cmtLn.delete()
+    cmtLn := na
+    if docmt and dH[1] > dL[1]
+        float p = (dH[1] + dL[1]) / 2
+        cmtLn := line.new(bar_index - 1, p, bar_index + 1, p, color = cmt_color, width = 1)
 
 mkfib(float lvl) =>
     f = Fib.new(lvl)
