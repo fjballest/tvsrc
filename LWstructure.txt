@@ -1,0 +1,112 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © franjballest
+//@version=6
+indicator("LWstructure", overlay=true, max_labels_count=500)
+
+// Larry Williams market structure ("Long-Term Secrets to Short-Term
+// Trading", ch. 1), on the chart timeframe:
+//	STH: a bar high with lower highs on both sides (STL: low, higher lows).
+//	ITH: a STH with lower STHs on both sides (ITL: STL, higher STLs).
+//	LTH: an ITH with lower ITHs on both sides (LTL: ITL, higher ITLs).
+// Inside bars (high and low within the last bar that was not inside)
+// are ignored. Outside bars count as ordinary bars. A point is known
+// at the close of the next bar that is not inside, and it is circled
+// then (on its own bar). An ST circle grows when the point becomes IT
+// or LT.
+
+GS = "LW structure"
+showST = input.bool(true, "Short-term", group = GS, inline = "st")
+stSize = input.string(size.tiny, "", options = [size.tiny, size.small, size.normal, size.large],
+     group = GS, inline = "st")
+showIT = input.bool(true, "Intermediate", group = GS, inline = "it")
+itSize = input.string(size.small, "", options = [size.tiny, size.small, size.normal, size.large],
+     group = GS, inline = "it")
+showLT = input.bool(true, "Long-term", group = GS, inline = "lt")
+ltSize = input.string(size.normal, "", options = [size.tiny, size.small, size.normal, size.large],
+     group = GS, inline = "lt")
+GC = "Colors"
+stHiCol = input.color(color.new(color.gray, 20), "ST high", group = GC, inline = "st")
+stLoCol = input.color(color.new(color.gray, 20), "low", group = GC, inline = "st")
+itHiCol = input.color(color.new(color.orange, 0), "IT high", group = GC, inline = "it")
+itLoCol = input.color(color.new(color.teal, 0), "low", group = GC, inline = "it")
+ltHiCol = input.color(color.new(color.red, 0), "LT high", group = GC, inline = "lt")
+ltLoCol = input.color(color.new(color.green, 0), "low", group = GC, inline = "lt")
+
+// A swing point: price, bar time, level (1 ST, 2 IT, 3 LT), circle.
+type Pt
+    float p
+    int t
+    int lvl = 0
+    label lb = na
+
+shown(int lvl) =>
+    lvl == 1 ? showST : lvl == 2 ? showIT : showLT
+
+// Circle pt at level lvl (or grow its circle).
+mark(Pt pt, bool hi, int lvl) =>
+    pt.lvl := lvl
+    nm = (lvl == 1 ? "ST" : lvl == 2 ? "IT" : "LT") + (hi ? "H" : "L")
+    col = lvl == 1 ? (hi ? stHiCol : stLoCol) :
+         lvl == 2 ? (hi ? itHiCol : itLoCol) : (hi ? ltHiCol : ltLoCol)
+    sz = lvl == 1 ? stSize : lvl == 2 ? itSize : ltSize
+    tip = nm + " " + str.tostring(pt.p, format.mintick)
+    if shown(lvl)
+        if na(pt.lb)
+            pt.lb := label.new(pt.t, pt.p, "", xloc = xloc.bar_time, yloc = yloc.price,
+                 style = label.style_circle, color = col, textcolor = color.black,
+                 size = sz, tooltip = tip)
+        else
+            label.set_color(pt.lb, col)
+            label.set_size(pt.lb, sz)
+            label.set_tooltip(pt.lb, tip)
+    true
+
+// Add pt to the last three points of its kind; true if the middle one
+// is now a swing of the next level (beyond both neighbours).
+addPt(array<Pt> a, Pt pt, bool hi) =>
+    a.push(pt)
+    if a.size() > 3
+        a.shift()
+    piv = false
+    if a.size() == 3
+        p0 = a.get(0).p
+        p1 = a.get(1).p
+        p2 = a.get(2).p
+        piv := hi ? p1 > p0 and p1 > p2 : p1 < p0 and p1 < p2
+    piv
+
+// Last three bars that were not inside bars.
+var bh = array.new<float>()
+var bl = array.new<float>()
+var bt = array.new<int>()
+// Last three points at each level, highs and lows.
+var sth = array.new<Pt>()
+var stl = array.new<Pt>()
+var ith = array.new<Pt>()
+var itl = array.new<Pt>()
+
+// pt is a new ST point: circle it and promote along the levels.
+swing(Pt pt, bool hi) =>
+    mark(pt, hi, 1)
+    if addPt(hi ? sth : stl, pt, hi)
+        ip = (hi ? sth : stl).get(1)
+        mark(ip, hi, 2)
+        if addPt(hi ? ith : itl, ip, hi)
+            mark((hi ? ith : itl).get(1), hi, 3)
+    true
+
+if barstate.isconfirmed
+    inside = bh.size() > 0 and high <= bh.last() and low >= bl.last()
+    if not inside
+        bh.push(high)
+        bl.push(low)
+        bt.push(time)
+        if bh.size() > 3
+            bh.shift()
+            bl.shift()
+            bt.shift()
+        if bh.size() == 3
+            if bh.get(1) > bh.get(0) and bh.get(1) > bh.get(2)
+                swing(Pt.new(bh.get(1), bt.get(1)), true)
+            if bl.get(1) < bl.get(0) and bl.get(1) < bl.get(2)
+                swing(Pt.new(bl.get(1), bt.get(1)), false)
