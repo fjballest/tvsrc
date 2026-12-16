@@ -1,7 +1,7 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © franjballest
 //@version=6
-indicator("LWstructure", overlay=true, max_labels_count=500)
+indicator("WillMS", overlay=true, max_labels_count=500)
 
 // Larry Williams market structure ("Long-Term Secrets to Short-Term
 // Trading", ch. 1), on the chart timeframe:
@@ -11,10 +11,12 @@ indicator("LWstructure", overlay=true, max_labels_count=500)
 // Inside bars (high and low within the last bar that was not inside)
 // are ignored. Outside bars count as ordinary bars. A point is known
 // at the close of the next bar that is not inside, and it is circled
-// then (on its own bar). An ST circle grows when the point becomes IT
-// or LT.
+// then (on its own bar) with a dot (a text glyph: much smaller than
+// label.style_circle) that grows when the point becomes IT or LT.
 
-GS = "LW structure"
+GS = "WillMS"
+markTxt = input.string("●", "Mark", options = ["●", "•", "○", "◦"], group = GS,
+     tooltip = "Text glyph drawn at each point; its size is set per level below")
 showST = input.bool(true, "Short-term", group = GS, inline = "st")
 stSize = input.string(size.tiny, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "st")
@@ -52,11 +54,11 @@ mark(Pt pt, bool hi, int lvl) =>
     tip = nm + " " + str.tostring(pt.p, format.mintick)
     if shown(lvl)
         if na(pt.lb)
-            pt.lb := label.new(pt.t, pt.p, "", xloc = xloc.bar_time, yloc = yloc.price,
-                 style = label.style_circle, color = col, textcolor = color.black,
-                 size = sz, tooltip = tip)
+            pt.lb := label.new(pt.t, pt.p, markTxt, xloc = xloc.bar_time, yloc = yloc.price,
+                 style = label.style_label_center, color = color.new(color.white, 100),
+                 textcolor = col, size = sz, tooltip = tip)
         else
-            label.set_color(pt.lb, col)
+            label.set_textcolor(pt.lb, col)
             label.set_size(pt.lb, sz)
             label.set_tooltip(pt.lb, tip)
     true
