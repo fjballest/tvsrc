@@ -18,22 +18,22 @@ indicator("WillMS", overlay=true, max_labels_count=500)
 
 GS = "WillMS"
 showST = input.bool(true, "Short-term", group = GS, inline = "st")
-stSize = input.string(size.tiny, "", options = [size.tiny, size.small, size.normal, size.large],
+stSize = input.string(size.small, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "st")
 stMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
      group = GS, inline = "st")
 showIT = input.bool(true, "Intermediate", group = GS, inline = "it")
-itSize = input.string(size.small, "", options = [size.tiny, size.small, size.normal, size.large],
+itSize = input.string(size.normal, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "it")
-itMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
+itMark = input.string("◉", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
      group = GS, inline = "it")
 showLT = input.bool(true, "Long-term", group = GS, inline = "lt")
-ltSize = input.string(size.normal, "", options = [size.tiny, size.small, size.normal, size.large],
+ltSize = input.string(size.large, "", options = [size.tiny, size.small, size.normal, size.large],
      group = GS, inline = "lt")
-ltMark = input.string("●", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
+ltMark = input.string("◉", "mark", options = ["●", "•", "○", "◦", "◉", "◎"],
      group = GS, inline = "lt")
 GF = "FVGs"
-fvgIT = input.bool(false, "ITH / ITL when balancing an FVG", group = GF,
+fvgIT = input.bool(true, "ITH / ITL when balancing an FVG", group = GF,
      tooltip = "A STH whose high trades into a live bearish FVG (one no candle opened or closed "
      + "above yet, and that candle did not close above it either) is an ITH too; a STL "
      + "into a bullish FVG, an ITL. They count as ITs for the LT level. "
@@ -51,10 +51,10 @@ nqscale = input.bool(true, "Scale sizes using NQ sizes as reference", group = GF
 GC = "Colors"
 stHiCol = input.color(color.new(color.gray, 20), "ST high", group = GC, inline = "st")
 stLoCol = input.color(color.new(color.gray, 20), "low", group = GC, inline = "st")
-itHiCol = input.color(color.new(color.orange, 0), "IT high", group = GC, inline = "it")
-itLoCol = input.color(color.new(color.teal, 0), "low", group = GC, inline = "it")
-ltHiCol = input.color(color.new(color.red, 0), "LT high", group = GC, inline = "lt")
-ltLoCol = input.color(color.new(color.green, 0), "low", group = GC, inline = "lt")
+itHiCol = input.color(#636363, "IT high", group = GC, inline = "it")
+itLoCol = input.color(#636363, "low", group = GC, inline = "it")
+ltHiCol = input.color(#464646, "LT high", group = GC, inline = "lt")
+ltLoCol = input.color(#464646, "low", group = GC, inline = "lt")
 
 // A swing point: price, bar time, level (1 ST, 2 IT, 3 LT), circle.
 type Pt
