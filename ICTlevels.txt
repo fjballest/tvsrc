@@ -540,9 +540,11 @@ bool capped = (ndaysEff < ndays and tfsecs > 300) or nses > nsesEff or ngaps > n
 int spanMs = int((math.max(ndaysEff, ngapsEff) + 5) * 1.5 * 86400000)
 // [SCROLL] no "compute for historic data use" (up to the rightmost visible bar): reading the chart's visible
 // range makes TradingView rerun the whole script on every scroll or zoom
+// [MARGIN] no upper bound by timenow and the last bar always runs: a live bar later than a stale timenow
+// skipped the last-bar work (right ends, labels), and the margin drawings froze where the last bar was then
 int winEnd = timenow
-bool inWin = time <= winEnd and time >= winEnd - spanMs
-bool finalBar = inWin and barstate.islast
+bool inWin = time >= winEnd - spanMs or barstate.isrealtime
+bool finalBar = barstate.islast
 
 // ============================================================ types
 type ZoneInfo
