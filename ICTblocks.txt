@@ -486,6 +486,7 @@ type FVG
     int dbar = na // [REL] bar index where it was filled
     bool sb = false // [SB] first FVG of a silver bullet window
     bool in1m = false // [SB] [1PF] found on the 1m candles (sbLow, fpLow)
+    int x0 = na // [SB] [1PF] in1m: left edge of the drawings, the chart candle holding start
     bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
     bool act = false // [ACT] the active FVG (FVG filter active)
 
@@ -496,6 +497,14 @@ var array<int> tagSeq = array.from(0)
 bumpTags() =>
     tagSeq.set(0, tagSeq.get(0) + 1)
 
+
+// left edge of the drawings: an FVG from the 1m candles starts at the chart candle holding its
+// first 1m candle (a bar_time between two chart candles is drawn at a later one)
+method left(FVG f) =>
+    na(f.x0) ? f.start : f.x0
+// open time of the chart candle holding t (t: a 1m candle of this chart candle or the 3 before)
+chartT(int t) =>
+    t >= time ? time : t >= time[1] ? time[1] : t >= time[2] ? time[2] : time[3]
 
 // [SB] border width: the silver bullet FVG has its own
 method bw(FVG f) =>
@@ -783,7 +792,7 @@ var array<FVG> keptIf = array.new<FVG>()   // FVGs whose box is currently shown 
 method ifCe(FVG f, color c, bool fp) =>
     if f.hi - f.lo > mince
         if na(f.celine)
-            f.celine := line.new(f.start, f.ce, time, f.ce, xloc = xloc.bar_time, style = cesty, width = attWc(celnwid))
+            f.celine := line.new(f.left(), f.ce, time, f.ce, xloc = xloc.bar_time, style = cesty, width = attWc(celnwid))
             f.ceOwn := true
         color cc = fp ? attCE(c) : color.new(c, int(math.round(borderTransIn + (100 - borderTransIn) * attEc * 0.18)))
         f.celine.set_color(attLvl >= 4 ? color.new(c, 100) : cc)
@@ -1014,13 +1023,14 @@ reveal(FVG f) =>
         if f.start < d.start and not d.kept and not d.isfp and not d.isifp
             // the revealed FVG is the older one: the merged box starts where it started
             d.start := f.start
+            d.x0 := f.x0
             if not na(d.rect)
-                d.rect.set_left(d.start)
+                d.rect.set_left(d.left())
             if not na(d.hiln)
-                d.hiln.set_x1(d.start)
-                d.loln.set_x1(d.start)
+                d.hiln.set_x1(d.left())
+                d.loln.set_x1(d.left())
             if not na(d.celine)
-                d.celine.set_x1(d.start)
+                d.celine.set_x1(d.left())
         d.mergeZone(f)
     true
 
@@ -1383,6 +1393,7 @@ if fpLow and l1n > 0
                          : FVG.new(shi, slo, math.avg(shi, slo), false, fpT.get(0))
                     f.sbar := bar_index
                     f.in1m := true
+                    f.x0 := chartT(f.start)
                     if ifpWin
                         f.isifp := true
                         f.fptmp := fpfvgs.last().fptmp
@@ -1462,6 +1473,7 @@ if sbLow and l1n > 0
                         FVG f = FVG.new(zh, zl, math.avg(zh, zl), isL, sbMt.get(0))
                         f.sbar := bar_index
                         f.in1m := true
+                        f.x0 := chartT(f.start)
                         f.dsp := dsp
                         f.disp := dsp
                         f.sb := true
@@ -1546,7 +1558,7 @@ if fltRel and barstate.islast
         if not f.shown and na(f.dup) and na(f.end) and relB.size() < 40
             float dist = close > f.hi ? close - f.hi : close < f.lo ? f.lo - close : 0.0
             if dist <= rng
-                relB.push(box.new(f.start, f.hi, time, f.lo, xloc = xloc.bar_time,
+                relB.push(box.new(f.left(), f.hi, time, f.lo, xloc = xloc.bar_time,
                      bgcolor = f.bgColor(), border_color = f.lnColor(), border_width = f.bw(),
                      border_style = line.style_solid, text = fvgLbl(f), text_size = ifvgtsz,
                      text_halign = ifvgha, text_valign = ifvgva))

@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 b860b50a339d7ba7410284c32f57456d). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 5e1adc02b90727f4ec57e94766022586). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -2367,6 +2367,8 @@ namespace NinjaTrader.NinjaScript.Indicators
             if (key == sbLast && sbF != null)
                 SbOff(sbF);
             f.start = mb.GetTime(p - 2); // as the 1PFVG one: the time of candle [3] (Ninja bar time)
+            // (a Ninja bar time is its close: drawn from the chart candle holding candle [3], as the
+            // Pine x0, since a drawing time between chart bars goes to the bar closing at or after it)
             f.sbar = Math.Max(bi, 0);
             f.in1m = true;
             f.dsp = dsp;
