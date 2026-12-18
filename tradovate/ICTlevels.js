@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 ff107bac62cdd0cb8b7d2f875f00bf2c). Parameter names are the Pine variable names and the
+ *   (md5 a64b27c32d448943708b15c0d2410d97). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -1090,7 +1090,7 @@ class ICTlevels {
             const R = S.rthogs;
             if (mktClose) {
                 const rt = { tstart: i - 1, cl: pv.c, tend: null, op: null, xhi: null, xlo: null, isold: false,
-                    nm: "", clText: "new RTHOG settlement", noonT: null, noonIdx: null };
+                    nm: "", clText: "new RTHOG settlement", one: false, noonT: null, noonIdx: null };
                 if (R.length > 1) {
                     R[R.length - 2].isold = true;
                 }
@@ -1109,7 +1109,9 @@ class ICTlevels {
                     cg.nm = dmy(t, C.tz);
                     cg.noonT = t + (12 * 3600 - tsec) * 1000; // noon of the RTHOG day (octants)
                     cg.noonIdx = null;
-                    cg.clText = (cg.op > cg.cl ? "RTHOG lo " : "RTHOG hi ") + cg.nm;
+                    // a gap this small (pmctol daily ATRs): one label at the CE instead of hi / ce / lo
+                    cg.one = Math.abs(cg.op - cg.cl) <= P.pmctol * nz(S.datr, 0);
+                    cg.clText = cg.one ? "" : (cg.op > cg.cl ? "RTHOG lo " : "RTHOG hi ") + cg.nm;
                 }
             }
             // octants stop at noon: first bar at or after it
@@ -2162,7 +2164,9 @@ class ICTlevels {
         const col = attL(P, col0, 0), cm = attL(P, col0, 1), cs = attL(P, col0, 2);
         const w0 = attW(P, P.rgapwid, 0), wm = attW(P, P.rgapwid, 1), ws = attW(P, P.rgapwid, 2);
         G.line(g.tstart, xr, g.cl, col, P.rgaplnsty, w0);
-        G.text(xr, g.cl, g.clText, col, 12);
+        if (g.clText) {
+            G.text(xr, g.cl, g.clText, col, 12);
+        }
         if (g.tend === null || isna(g.op)) {
             return sd;
         }
@@ -2171,9 +2175,11 @@ class ICTlevels {
         const mid = (g.cl + g.op) / 2;
         const up = g.op > g.cl;
         G.line(x0, xr, mid, col, P.rgaplnsty, w0);
-        G.text(xr, mid, "RTHOG ce " + nm, col, 12);
+        G.text(xr, mid, (g.one ? "RTHOG " : "RTHOG ce ") + nm, col, 12);
         G.line(g.tend, xr, g.op, col, P.rgaplnsty, w0);
-        G.text(xr, g.op, (up ? "RTHOG hi " : "RTHOG lo ") + nm, col, 12);
+        if (!g.one) {
+            G.text(xr, g.op, (up ? "RTHOG hi " : "RTHOG lo ") + nm, col, 12);
+        }
         if (P.dogrect && attLvlOf(P) < 2) {   // [ATT] no RTHOG rectangle from attenuation 2 on
             G.rect(x0, xr, g.op, g.cl, P.lrgapcolor, (100 - attT(P, P.grtransp, 0)) / 100);
         }
@@ -2239,11 +2245,15 @@ class ICTlevels {
         G.line(g.tstart - rdx, g.tstart + rdx, g.cl, col, P.rgaplnsty, wd);
         G.text(g.tstart + rdx, g.cl, "rthog.cl", tc, 12);
         G.line(g.tend - rdx, g.tend + rdx, g.cl, col, P.rgaplnsty, wd, ext);
-        G.text(g.tend + rdx, g.cl, "rthog.cl", tc, 12);
+        if (!g.one) {
+            G.text(g.tend + rdx, g.cl, "rthog.cl", tc, 12);
+        }
         G.line(g.tend - rdx, g.tend + rdx, mid, col, P.rgaplnsty, wd, ext);
-        G.text(g.tend + rdx, mid, "rthog.ce", tc, 12);
+        G.text(g.tend + rdx, mid, g.one ? "rthog" : "rthog.ce", tc, 12);
         G.line(g.tend - rdx, g.tend + rdx, g.op, col, P.rgaplnsty, wd, ext);
-        G.text(g.tend + rdx, g.op, "rthog.op", tc, 12);
+        if (!g.one) {
+            G.text(g.tend + rdx, g.op, "rthog.op", tc, 12);
+        }
     }
 }
 

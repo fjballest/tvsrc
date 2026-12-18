@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 ff107bac62cdd0cb8b7d2f875f00bf2c),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 a64b27c32d448943708b15c0d2410d97),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -2549,6 +2549,12 @@ namespace NinjaTrader.NinjaScript.Indicators
 			RemoveStale(old, g.po3);
 		}
 
+		// a gap this small (PmCTol daily ATRs) gets one label at its CE instead of hi / ce / lo
+		private bool RthogOne(double op, double cl)
+		{
+			return Math.Abs(op - cl) <= PmCTol * Nz(datr);
+		}
+
 		// opening gap: called from 15 minutes before the open (hint, price = current close)
 		// and on the open bar (final, price = open)
 		private void REnds(IRthog g, double opv)
@@ -2563,14 +2569,16 @@ namespace NinjaTrader.NinjaScript.Indicators
 			string nm = DateStr();
 			double mid = (g.cl + g.op) / 2.0;
 			bool up = g.op > g.cl;
+			bool one = RthogOne(g.op, g.cl);
 			Brush c0 = AttL(RthogColor, 0);
 			int w0 = AttW(RthogWidth, 0);
-			g.mline = MkLL(tg + "ce", x0, x1, mid, c0, RthogStyle, w0, "RTHOG ce " + nm, c0, fNormal, false);
+			g.mline = MkLL(tg + "ce", x0, x1, mid, c0, RthogStyle, w0,
+				(one ? "RTHOG " : "RTHOG ce ") + nm, c0, fNormal, false);
 			g.opline = MkLL(tg + "op", Time[0], x1, g.op, c0, RthogStyle, w0,
-				(up ? "RTHOG hi " : "RTHOG lo ") + nm, c0, fNormal, false);
+				one ? "" : (up ? "RTHOG hi " : "RTHOG lo ") + nm, c0, fNormal, false);
 			if (g.cline != null)
 			{
-				g.cline.txt = (up ? "RTHOG lo " : "RTHOG hi ") + nm;
+				g.cline.txt = one ? "" : (up ? "RTHOG lo " : "RTHOG hi ") + nm;
 				DrawLabel(g.cline);
 			}
 			if (DoGapRect && Attenuation < 2)   // [ATT] no RTHOG rectangle from attenuation 2 on
@@ -2609,6 +2617,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			string tg = RTag(g);
 			double d = (double)tfsecs * rdx;
 			double mid = (g.cl + g.op) / 2.0;
+			bool one = RthogOne(g.op, g.cl);
 			DateTime ts = g.tstart.Value;
 			DateTime te = g.tend.Value;
 			// [ATT] old RTHOGs: minor
@@ -2617,11 +2626,11 @@ namespace NinjaTrader.NinjaScript.Indicators
 			g.cline = MkLL(tg + "ocl", ts.AddSeconds(-d), ts.AddSeconds(d), g.cl, co, RthogStyle, wo,
 				"rthog.cl", to, fNormal, false);
 			g.cline2 = MkLL(tg + "ocl2", te.AddSeconds(-d), te.AddSeconds(d), g.cl, co, RthogStyle, wo,
-				"rthog.cl", to, fNormal, ExtendGaps);
+				one ? "" : "rthog.cl", to, fNormal, ExtendGaps);
 			g.mline = MkLL(tg + "oce", te.AddSeconds(-d), te.AddSeconds(d), mid, co, RthogStyle, wo,
-				"rthog.ce", to, fNormal, ExtendGaps);
+				one ? "rthog" : "rthog.ce", to, fNormal, ExtendGaps);
 			g.opline = MkLL(tg + "oop", te.AddSeconds(-d), te.AddSeconds(d), g.op, co, RthogStyle, wo,
-				"rthog.op", to, fNormal, ExtendGaps);
+				one ? "" : "rthog.op", to, fNormal, ExtendGaps);
 		}
 
 		// right-edge update, final bar only

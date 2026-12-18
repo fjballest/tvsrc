@@ -226,6 +226,7 @@ The regular trading hours opening gap is the range between the settlement of the
 - **On the open bar**: the gap is fixed with the real open price:
   - The open line is labelled "RTHOG hi" (gap up) or "RTHOG lo" (gap down) with the date; the settlement line is relabelled with the other one.
   - **CE**: the midpoint of the gap, "RTHOG ce 20O".
+  - A small gap, open and settlement within "combine RTHOG labels" daily ATRs of each other, gets one label at the CE, "RTHOG 20O", instead of the three that would overlap (old ticks: "rthog").
   - **Quadrants**: 25% and 75% of the gap, "RTHOG dq" and "RTHOG uq", only when a quarter of the gap is larger than the minimum size (default 50 points, so the gap must be over 200 points).
   - **Octants** (on by default): 1/8, 3/8, 5/8 and 7/8 of the gap, the midpoints between the quadrants, labelled "RTHOG 1/8 20O" and so on, thin lines in the quadrant style. Only on the latest RTHOG, only when an eighth of the gap is larger than the quadrant minimum size (so the gap must be over 400 points with the default 50), and they stop at noon: until noon they follow the right edge, after noon they end there.
   - **Standard deviations**: above the higher edge and below the lower edge, 4 per side by default, dotted. The step is the gap divided by 8, 4, 2 or 1, the first that is larger than the minimum size (default 50 points), or else twice the gap when that is larger; otherwise none are drawn. With auto (on by default) more deviations are added as price reaches them. As for the premarket range, the label is the distance from the gap edge in whole gaps: "RTHOG+1" one full gap above, "RTHOG-0.5" half a gap below, "RTHOG+1.25" and so on.
@@ -516,7 +517,7 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | CE | solid | Style of the 50% line. |
 | stddev | dotted | Style of the deviation lines. |
 | label size | normal | Text size of the PMKT labels. |
-| combine RTHOG labels, tolerance x daily ATR | 0.05 | When an RTHOG deviation and a premarket deviation are within this fraction of the daily ATR(14), one label is shown for both ("RTHOG+0.5 PMKT+1"). |
+| combine RTHOG labels, tolerance x daily ATR | 0.05 | When an RTHOG deviation and a premarket deviation are within this fraction of the daily ATR(14), one label is shown for both ("RTHOG+0.5 PMKT+1"). An RTHOG this small gets one "RTHOG <date>" label at its CE instead of hi / ce / lo. |
 
 ### 5.9 Equal Highs / Lows
 

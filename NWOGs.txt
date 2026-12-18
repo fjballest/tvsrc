@@ -1687,6 +1687,10 @@ method rpo3(RTHOG g) =>
                 g.po3labels.push(b2)
                 g.po3names.push(sdName(i, u, gap, -1))
 
+// a gap this small (pmctol daily ATRs) gets one label at its CE instead of hi / ce / lo
+rthogOne(float op, float cl) =>
+    math.abs(op - cl) <= pmctol * nz(datr, 0.0)
+
 // opening gap: called from 15 minutes before the open (hint, price = current close)
 // and on the open bar (final, price = open)
 method rends(RTHOG g, float opv) =>
@@ -1699,22 +1703,23 @@ method rends(RTHOG g, float opv) =>
     string nm = timestr()
     float mid = math.avg(g.cl, g.op)
     bool up = g.op > g.cl
+    bool one = rthogOne(g.op, g.cl)
     rmLine(g.mline)
     rmLabel(g.mlabel)
     rmLine(g.opline)
     rmLabel(g.oplabel)
     rmBox(g.rect)
     g.rect := na
-    [l1, b1] = mkLL(x0, x1, mid, attL(lrgapcolor, 0), rgaplnsty, attW(rgapwid, 0), "RTHOG ce " + nm,
-         attL(lrgapcolor, 0))
+    [l1, b1] = mkLL(x0, x1, mid, attL(lrgapcolor, 0), rgaplnsty, attW(rgapwid, 0),
+         (one ? "RTHOG " : "RTHOG ce ") + nm, attL(lrgapcolor, 0))
     g.mline := l1
     g.mlabel := b1
     [l2, b2] = mkLL(g.tend, x1, g.op, attL(lrgapcolor, 0), rgaplnsty, attW(rgapwid, 0),
-         (up ? "RTHOG hi " : "RTHOG lo ") + nm, attL(lrgapcolor, 0))
+         one ? "" : (up ? "RTHOG hi " : "RTHOG lo ") + nm, attL(lrgapcolor, 0))
     g.opline := l2
     g.oplabel := b2
     if not na(g.clabel)
-        g.clabel.set_text((up ? "RTHOG lo " : "RTHOG hi ") + nm)
+        g.clabel.set_text(one ? "" : (up ? "RTHOG lo " : "RTHOG hi ") + nm)
     // [ATT] no RTHOG rectangle from attenuation 2 on
     if dogrect and attLvl < 2
         g.rect := box.new(x0, g.op, x1, g.cl, xloc = xloc.bar_time, border_color = transparent,
@@ -1737,19 +1742,23 @@ method setOld(RTHOG g) =>
     if complete
         int d = tfms * rdx
         float mid = math.avg(g.cl, g.op)
+        bool one = rthogOne(g.op, g.cl)
         [l1, b1] = mkLL(g.tstart - d, g.tstart + d, g.cl, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2), "rthog.cl",
              attL(color.black, 2))
         g.cline := l1
         g.clabel := b1
-        [l2, b2] = mkLL(g.tend - d, g.tend + d, g.cl, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2), "rthog.cl",
+        [l2, b2] = mkLL(g.tend - d, g.tend + d, g.cl, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2),
+             one ? "" : "rthog.cl",
              attL(color.black, 2))
         g.cline2 := l2
         g.clabel2 := b2
-        [l3, b3] = mkLL(g.tend - d, g.tend + d, mid, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2), "rthog.ce",
+        [l3, b3] = mkLL(g.tend - d, g.tend + d, mid, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2),
+             one ? "rthog" : "rthog.ce",
              attL(color.black, 2))
         g.mline := l3
         g.mlabel := b3
-        [l4, b4] = mkLL(g.tend - d, g.tend + d, g.op, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2), "rthog.op",
+        [l4, b4] = mkLL(g.tend - d, g.tend + d, g.op, attL(rgapcolor, 2), rgaplnsty, attW(rgapwid, 2),
+             one ? "" : "rthog.op",
              attL(color.black, 2))
         g.opline := l4
         g.oplabel := b4
