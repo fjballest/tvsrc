@@ -372,7 +372,7 @@ int lnRth = dogaps and dorthog ? 4 * ngapsEff + 2 * rthogpo3num + 8 + (rthogauto
      + (dorthogoct ? 4 : 0) : 0
 int lnSes = doses ? 2 * nsesEff : 0
 int lnPre = preOn ? 4 * nsesEff : 0
-int lnPmx = preOn ? pmkeep * ((dopmq ? 3 : 0) + (dopmpo3 ? 2 * pmpo3num : 0) + (dopmq or dopmpo3 ? 2 : 0))
+int lnPmx = preOn ? pmkeep * ((dopmq ? 3 : 0) + (dopmpo3 ? 2 * pmpo3num : 0) + 2)
      + (pmauto and dopmpo3 ? 12 : 0) : 0
 int lnEq = doeqhl ? (doeqd ? 4 : 2) * eqkeep : 0
 int lnFc = doflat ? 4 * fcmax + fckeep : 0
@@ -910,21 +910,19 @@ method pmdraw(Zone z, bool auto = false) =>
                         z.sdlines.push(l3)
                         z.sdlabels.push(b3)
                         z.sdnames.push(sdName(i, u, r, -1))
-        // high and low of the range, red solid lines, whenever quadrants or stddevs are drawn
-        bool anyq = not na(z.qlines) and z.qlines.size() > 0
-        bool anysd = not na(z.sdlines) and z.sdlines.size() > 0
-        if anyq or anysd
-            if na(z.qlines)
-                z.qlines := array.new<line>()
-                z.qlabels := array.new<label>()
-            [lh, bh] = mkLL(x0, x1, z.hi, attL(pmcolor, 1), line.style_solid, attW(pmwid, 1), "PMKT hi " + nm, attL(pmcolor, 1),
-                 pmlsz)
-            z.qlines.push(lh)
-            z.qlabels.push(bh)
-            [ll, bl] = mkLL(x0, x1, z.lo, attL(pmcolor, 1), line.style_solid, attW(pmwid, 1), "PMKT lo " + nm, attL(pmcolor, 1),
-                 pmlsz)
-            z.qlines.push(ll)
-            z.qlabels.push(bl)
+        // high and low of the range, red solid lines, always (also when the range is too small
+        // for quadrants or stddevs)
+        if na(z.qlines)
+            z.qlines := array.new<line>()
+            z.qlabels := array.new<label>()
+        [lh, bh] = mkLL(x0, x1, z.hi, attL(pmcolor, 1), line.style_solid, attW(pmwid, 1), "PMKT hi " + nm, attL(pmcolor, 1),
+             pmlsz)
+        z.qlines.push(lh)
+        z.qlabels.push(bh)
+        [ll, bl] = mkLL(x0, x1, z.lo, attL(pmcolor, 1), line.style_solid, attW(pmwid, 1), "PMKT lo " + nm, attL(pmcolor, 1),
+             pmlsz)
+        z.qlines.push(ll)
+        z.qlabels.push(bl)
     true
 
 // [YDAY] yesterday's taken high / low: from the bar that took it to the right margin (re), like a taken month

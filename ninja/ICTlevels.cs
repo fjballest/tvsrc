@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 a64b27c32d448943708b15c0d2410d97),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 146c152ccd5afe10e11ad09624ca6f3c),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -2176,12 +2176,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 						}
 					}
 				}
-				// high and low of the range, solid lines, whenever quadrants or stddevs are drawn
-				if (z.qlines.Count > 0 || z.sdlines.Count > 0)
-				{
-					z.qlines.Add(MkLL(tg + "qh", x0, x1, z.hi, c1, DashStyleHelper.Solid, w1, "PMKT hi " + nm, c1, fPm, false));
-					z.qlines.Add(MkLL(tg + "ql", x0, x1, z.lo, c1, DashStyleHelper.Solid, w1, "PMKT lo " + nm, c1, fPm, false));
-				}
+				// high and low of the range, solid lines, always (also when the range is too small
+				// for quadrants or stddevs)
+				z.qlines.Add(MkLL(tg + "qh", x0, x1, z.hi, c1, DashStyleHelper.Solid, w1, "PMKT hi " + nm, c1, fPm, false));
+				z.qlines.Add(MkLL(tg + "ql", x0, x1, z.lo, c1, DashStyleHelper.Solid, w1, "PMKT lo " + nm, c1, fPm, false));
 			}
 			RemoveStale(oldQ, z.qlines);
 			RemoveStale(oldS, z.sdlines);

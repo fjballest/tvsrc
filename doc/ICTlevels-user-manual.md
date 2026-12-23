@@ -183,7 +183,7 @@ Needs a chart timeframe of 5 minutes or lower.
 - For the most recent range (or the last N ranges, setting "quadrants/stddevs for the last"):
   - **Quadrants**: lines at 25%, 50% and 75% of the range, labelled "PMKT dq", "PMKT ce" and "PMKT uq" with the date (for example "PMKT ce 20O"). Drawn only when a quarter of the range is larger than the minimum size (default 50 points, so the range must be over 200 points).
   - **Standard deviations**: lines above the high and below the low, 4 per side by default. The step is the range divided by 8, 4, 2 or 1: the first of these that is larger than the minimum size (default 50 points). Each label gives the distance from the range edge in whole ranges: "PMKT+1" is one full range above the high, "PMKT-0.5" half a range below the low, "PMKT+0.25" a quarter of a range above, and so on (with a step of 1/8: "PMKT+0.125", "PMKT+0.25", "PMKT+0.375"...). If even the whole range is not larger than the minimum, twice the range is used when that is larger (labels "PMKT+2", "PMKT+4"...); otherwise no deviations are drawn.
-  - **PMKT hi / PMKT lo**: whenever any quadrant or deviation line is drawn, the range high and low are also drawn as solid lines in the premarket color (red by default), labelled for example "PMKT hi 20O".
+  - **PMKT hi / PMKT lo**: the range high and low are always drawn, even when the range is too small for quadrants or deviations, as solid lines in the premarket color (red by default), labelled for example "PMKT hi 20O".
   - These lines start a couple of bars before the end of the range (4 bars on 1m or lower, 2 bars otherwise) and extend to the right margin, but never past the market close of that day.
 
 While the range is still forming, its lines, quadrants and deviations move with it.
@@ -599,7 +599,7 @@ To stay fast, the script processes only a window of recent history: about 1.5 ti
 
 **Nothing is drawn.** The chart timeframe is above 1 hour: only the flat candles are drawn up to 4h, and nothing above. Use 1h or lower.
 
-**The premarket range is missing.** It needs 5m or lower and "PMKT range" on in Enable / Filter. Quadrants and deviations are drawn only when the range is large enough (over 200 points for quadrants and over 50 points for deviations with the defaults); otherwise only the Pre-mkt high and low lines are shown, without the red PMKT hi / lo lines.
+**The premarket range is missing.** It needs 5m or lower and "PMKT range" on in Enable / Filter. Quadrants and deviations are drawn only when the range is large enough (over 200 points for quadrants and over 50 points for deviations with the defaults); the red PMKT hi / lo lines are drawn in any case.
 
 **There is no RTHOG.** It needs 15m or lower. Quadrants need a gap over 200 points with the defaults, and deviations a gap over 50 points. RTHOGs are computed only for the last 5000 bars.
 

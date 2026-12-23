@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 a64b27c32d448943708b15c0d2410d97). Parameter names are the Pine variable names and the
+ *   (md5 146c152ccd5afe10e11ad09624ca6f3c). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -2080,7 +2080,6 @@ class ICTlevels {
         // [ATT] quadrants and stddevs minor, PMKT high / low normal
         const c2 = attL(P, P.pmcolor, 2), w2 = attW(P, P.pmwid, 2);
         const c1 = attL(P, P.pmcolor, 1), w1 = attW(P, P.pmwid, 1);
-        let any = false;
         if (r > 0) {
             if (P.dopmq && r / 4 > P.pmqmin) {
                 for (let k = 1; k <= 3; k++) {
@@ -2088,7 +2087,6 @@ class ICTlevels {
                     const y = z.lo + k * r / 4;
                     G.line(x0, x1, y, c2, k === 2 ? P.pmcesty : P.pmqsty, w2);
                     G.text(x1, y, "PMKT " + pt + " " + nm, c2, sz);
-                    any = true;
                 }
             }
             if (P.dopmpo3) {
@@ -2101,23 +2099,20 @@ class ICTlevels {
                             const y = z.hi + k * u;
                             G.line(x0, x1, y, c2, P.pmpo3sty, w2);
                             sd.push({ y, name: sdName(k, u, r, 1), lbl: G.text(x1, y, "PMKT" + sdName(k, u, r, 1), c2, sz) });
-                            any = true;
                         }
                         if (k <= nd) {
                             const y = z.lo - k * u;
                             G.line(x0, x1, y, c2, P.pmpo3sty, w2);
                             sd.push({ y, name: sdName(k, u, r, -1), lbl: G.text(x1, y, "PMKT" + sdName(k, u, r, -1), c2, sz) });
-                            any = true;
                         }
                     }
                 }
             }
-            if (any) {
-                G.line(x0, x1, z.hi, c1, "solid", w1);
-                G.text(x1, z.hi, "PMKT hi " + nm, c1, sz);
-                G.line(x0, x1, z.lo, c1, "solid", w1);
-                G.text(x1, z.lo, "PMKT lo " + nm, c1, sz);
-            }
+            // high and low of the range, always (also when it is too small for quadrants or stddevs)
+            G.line(x0, x1, z.hi, c1, "solid", w1);
+            G.text(x1, z.hi, "PMKT hi " + nm, c1, sz);
+            G.line(x0, x1, z.lo, c1, "solid", w1);
+            G.text(x1, z.lo, "PMKT lo " + nm, c1, sz);
         }
         return sd;
     }
