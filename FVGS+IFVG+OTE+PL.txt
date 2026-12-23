@@ -179,6 +179,18 @@ var maxfvg = input.float(10000, "max", minval = 100, group = GRP_MAIN, inline = 
     tooltip = "Ignore FVGs larger than this (buggy data with huge gaps).")
 var maxfvgs = input.int(200, "keep", minval = 2, maxval = 500, group = GRP_MAIN, inline = "sz",
     tooltip = "Number of FVGs to keep.")
+var tinyOn = input.bool(false, "Tiny FVGs: draw, under (15m and up / below)", group = GRP_MAIN, inline = "tny",
+    tooltip = "Tiny FVGs: smaller than the first size on 15m charts and up, than the second one below 15m (points). "+
+        "On: they are drawn, also when under Size: min (any gap), and the FVG filters "+
+        "relevant and active show them all. Under Size: min they are plain FVGs only (never a 1PFVG, its inverse "+
+        "or a silver bullet FVG), and they never become the active FVG.")
+var tinyHtfIn = input.float(8, "", minval = 0, group = GRP_MAIN, inline = "tny")
+var tinyLtfIn = input.float(3, "", minval = 0, group = GRP_MAIN, inline = "tny")
+// [TINY] tiny FVG limit for the chart timeframe
+float tinyMax = timeframe.in_seconds() >= 900 ? tinyHtfIn : tinyLtfIn
+// [TINY] a gap of this size makes an FVG: over the min size, or tiny when tiny FVGs are drawn
+fvgSzOk(float sz) =>
+    sz > minfvg or (tinyOn and sz > 0 and sz < tinyMax)
 
 dupTol = input.float(10.0, "Merge tol. % / sweep pivots L, R", minval = 0.0, maxval = 50.0, step = 1.0, group = GRP_MAIN, inline = "mg",
     tooltip = "Merge: a new FVG (any bias) whose high and low are within this % of its height of an older drawn FVG "+
@@ -615,6 +627,7 @@ type FVG
     int x0 = na // [SB] [1PF] in1m: left edge of the drawings, the chart candle holding start
     bool dsp = false // [SB] displacement middle candle (Delivery Engine length / strength, whatever its other options)
     bool act = false // [ACT] the active FVG (FVG filter active)
+    bool tiny = false // [TINY] tiny FVG, with tiny FVGs drawn
 
 // [PERF] bumped whenever an FVG gets a breaker / mitigation block tag, is widened by a merge or a tagged one is
 // drawn: ifvgInherit
@@ -912,9 +925,13 @@ method endsAt(FVG f) =>
 method isDone(FVG f, o, c) =>
     f.islong ? (c < f.lo or o < f.lo) : (c>f.hi or o > f.hi)
 
+// [TINY] tiny FVGs pass the relevant and active filters (return false here to undo that)
+method tinyPass(FVG f) =>
+    f.tiny
+
 // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
 method relSmall(FVG f) =>
-    fltRel and not f.isfp and not f.isifp and f.hi - f.lo <= mince
+    fltRel and not f.isfp and not f.isifp and f.hi - f.lo <= mince and not f.tinyPass()
 
 // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB).
 // [ACT] FVG filter active: regular FVGs other than the active one and the silver bullet one, in every draw
@@ -922,7 +939,8 @@ method relSmall(FVG f) =>
 method hidden(FVG f) =>
     bool reg = not f.isfp and not f.isifp
     bool hid = hideReg and (ifvgOnly or (reg and not (sbMode and f.sb)))
-    fltAct ? (reg and not f.act and not f.sb) or (hid and not f.act) : hid
+    bool act = f.act or f.tinyPass()
+    fltAct ? (reg and not act and not f.sb) or (hid and not act) : hid
 
 method bgColor(FVG f) =>
     c = f.islong ? lcol : scol
@@ -1197,7 +1215,7 @@ method route(FltState s, FVG f, bool force = false) =>
         // A 1PFVG is never changed by a duplicate: it keeps its zone
         f.dup := d
         d.mergeZone(f)
-    else if fltOff or force
+    else if fltOff or force or (fltRel and f.tinyPass())
         shown := true
     else if s.post < flN
         shown := true
@@ -1485,13 +1503,14 @@ if true
          dC[2], dO[3], dC[3], dH[3])
     // [PL] poor liquidity: two up-close candles in a row with a gap make an FVG (as if one more was between)
     int fk = 3
-    if poorLiq and not (fhi - flo > minfvg) and dC[1] > dO[1] and dC[2] > dO[2] and dL[1] > dH[2]
+    if poorLiq and not fvgSzOk(fhi - flo) and dC[1] > dO[1] and dC[2] > dO[2] and dL[1] > dH[2]
         hi := dL[1]
         lo := dH[2]
         fhi := hi
         flo := lo
         fk := 2
-    if fhi - flo > minfvg and fhi-flo < maxfvg and (not deDisp or deDispOK or isFPFVG() or (not hasifp and hasfp and fpKept and doifp and not fpLow))
+    bool sub = not (fhi - flo > minfvg) // [TINY] tiny, under the min size
+    if fvgSzOk(fhi - flo) and fhi-flo < maxfvg and (not deDisp or deDispOK or isFPFVG() or (not hasifp and hasfp and fpKept and doifp and not fpLow))
         f = FVG.new(hi,lo,math.avg(hi,lo),true,timeat(-fk))
         f.sbar := bar_index - fk // [OTE]
         f.oteInit() // [OTEF]
@@ -1499,14 +1518,15 @@ if true
         f.disp := deDispOK // [DE]
         lastlongfvg := f
         f.dsp := fk == 3 ? sbD[2] : (sbD[1] or sbD[2]) // [SB]
-        if not hasifp and hasfp and fpKept and doifp and not fpLow
+        f.tiny := tinyOn and fhi - flo < tinyMax // [TINY]
+        if not sub and not hasifp and hasfp and fpKept and doifp and not fpLow
             fp = fpfvgs.last()
             if fp.islong != f.islong
                 f.isifp := true
                 f.fptmp := fp.fptmp
                 hasifp := true
                 fpAdd(f)
-        bool fpNow = not hasfp and isFPFVG() and not f.isifp
+        bool fpNow = not sub and not hasfp and isFPFVG() and not f.isifp
         if fpNow
             hasfp := true
         if fpNow and fpPass(dayofweek)
@@ -1519,7 +1539,7 @@ if true
             fpAdd(f)
             clearlastfp(fpfvgs)
         else if not fponly and not f.isifp and (not deDisp or deDispOK)
-            bool sbNew = sbTake(f) // [SB]
+            bool sbNew = not sub and sbTake(f) // [SB]
             if fs.route(f, sbNew) and sbNew
                 if sbKey == nz(sbLast) and not na(sbF)
                     sbF.sbOff()
@@ -1533,13 +1553,14 @@ if true
          dC[2], dO[3], dC[3], dL[3])
     // [PL] poor liquidity: two down-close candles in a row with a gap make an FVG (as if one more was between)
     int fk = 3
-    if poorLiq and not (fhi - flo > minfvg) and dC[1] < dO[1] and dC[2] < dO[2] and dH[1] < dL[2]
+    if poorLiq and not fvgSzOk(fhi - flo) and dC[1] < dO[1] and dC[2] < dO[2] and dH[1] < dL[2]
         hi := dL[2]
         lo := dH[1]
         fhi := hi
         flo := lo
         fk := 2
-    if fhi - flo > minfvg and fhi - flo < maxfvg and (not deDisp or deDispOK or isFPFVG() or (not hasifp and hasfp and fpKept and doifp and not fpLow))
+    bool sub = not (fhi - flo > minfvg) // [TINY] tiny, under the min size
+    if fvgSzOk(fhi - flo) and fhi - flo < maxfvg and (not deDisp or deDispOK or isFPFVG() or (not hasifp and hasfp and fpKept and doifp and not fpLow))
         f = FVG.new(hi,lo,math.avg(hi,lo),false,timeat(-fk))
         f.sbar := bar_index - fk // [OTE]
         f.oteInit() // [OTEF]
@@ -1547,14 +1568,15 @@ if true
         f.disp := deDispOK // [DE]
         lastshortfvg := f
         f.dsp := fk == 3 ? sbD[2] : (sbD[1] or sbD[2]) // [SB]
-        if not hasifp and hasfp and fpKept and doifp and not fpLow
+        f.tiny := tinyOn and fhi - flo < tinyMax // [TINY]
+        if not sub and not hasifp and hasfp and fpKept and doifp and not fpLow
             fp = fpfvgs.last()
             if fp.islong != f.islong
                 f.isifp := true
                 f.fptmp := fp.fptmp
                 hasifp := true
                 fpAdd(f)
-        bool fpNow = not hasfp and isFPFVG() and not f.isifp
+        bool fpNow = not sub and not hasfp and isFPFVG() and not f.isifp
         if fpNow
             hasfp := true
         if fpNow and fpPass(dayofweek)
@@ -1567,7 +1589,7 @@ if true
             fpAdd(f)
             clearlastfp(fpfvgs)
         else if not fponly and not f.isifp and (not deDisp or deDispOK)
-            bool sbNew = sbTake(f) // [SB]
+            bool sbNew = not sub and sbTake(f) // [SB]
             if fs.route(f, sbNew) and sbNew
                 if sbKey == nz(sbLast) and not na(sbF)
                     sbF.sbOff()
@@ -1878,7 +1900,8 @@ if fltAct
     int ai = dupAt(dL)
     while ai < an and dupK.get(ai) <= dH + dupMaxH.get(0)
         FVG g = dupV.get(ai)
-        if dupOk(ai) and g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and dL <= g.hi and dH >= g.lo
+        if dupOk(ai) and g.lst == 1 and na(g.end) and na(g.dup) and not g.kept and not g.cand and not g.tiny
+             and dL <= g.hi and dH >= g.lo
             if na(best) or g.start > best.start
                 best := g
         ai += 1

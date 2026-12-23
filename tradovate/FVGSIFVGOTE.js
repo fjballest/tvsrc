@@ -13,7 +13,7 @@
  *   BM↑/BM↓, inheritance of the tags by IFVGs) and LONG / SHORT / OTE signal markers.
  *
  *   Port of the TradingView Pine Script v6 indicator "FVGS+IFVG+OTE.txt"
- *   (md5 5e1adc02b90727f4ec57e94766022586, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
+ *   (md5 668f71e59d357579a186f6cc44a16f2b, "FVGs+IFVG+OTE5"). Parameter names and defaults are the Pine
  *   input variable names (camelCase). See the design document (d.md) and user manual (m.md) for the logic.
  *
  * How to install
@@ -101,6 +101,8 @@ const PARAMS = [
     ["visible", "b", false], ["dofvgalert", "b", false], ["diag", "b", false],
     ["sbCol", "c", "#AB47BC"], ["sbWid", "n", 2, [1, 1]],
     ["minfvg", "n", 3, [0.25, 1]], ["maxfvg", "n", 10000, [1, 100]], ["maxfvgs", "n", 200, [1, 2]],
+    // [TINY] tiny FVGs drawn, under these sizes on 15m and up / below 15m
+    ["tinyOn", "b", false], ["tinyHtf", "n", 8, [0.25, 0]], ["tinyLtf", "n", 3, [0.25, 0]],
     ["dupTol", "n", 10, [1, 0]], ["flL", "n", 3, [1, 1]], ["flR", "n", 3, [1, 1]],
     ["drawStyle", "e", "box", { box: "Box", boxNoFill: "Box, no fill", segments: "Segments (hi / lo / C.E.)" }],
     ["mince", "n", 20, [1, 10]], ["celnwid", "n", 2, [1, 1]], ["cesty", "e", "dotted", STYLE_OPTS],
@@ -436,7 +438,7 @@ class FVGSIFVGOTE {
         }
         // [NQS] point sizes are given for NQ
         this.sizeK = P.nqscale ? nqScaleOf(this.contractInfo) : 1;
-        for (const n of ["minfvg", "maxfvg", "mince", "minwick"]) P[n] *= this.sizeK;
+        for (const n of ["minfvg", "maxfvg", "mince", "minwick", "tinyHtf", "tinyLtf"]) P[n] *= this.sizeK;
         this.P = P;
         this.fponly = P.drawMode === "PFVG";
         this.ifvgOnly = P.drawMode === "IFVG";
@@ -843,11 +845,12 @@ class FVGSIFVGOTE {
                 let [hi, lo, fhi, flo] = z;
                 // [PL] poor liquidity: two candles of the same direction with a gap, as if one more was between
                 let fk = 3;
-                if (this.poorLiq() && !(fhi - flo > P.minfvg)) {
+                if (this.poorLiq() && !this.fvgSzOk(fhi - flo)) {
                     const g = this.twoCandleFVG(islong);
                     if (g) { [hi, lo] = g; fhi = hi; flo = lo; fk = 2; }
                 }
-                if (fhi - flo > P.minfvg && fhi - flo < P.maxfvg && (!P.deDisp || deDispOK || isfpNow ||
+                const sub = !(fhi - flo > P.minfvg); // [TINY] tiny, under the min size
+                if (this.fvgSzOk(fhi - flo) && fhi - flo < P.maxfvg && (!P.deDisp || deDispOK || isfpNow ||
                     (!this.hasifp && this.hasfp && this.fpKept && P.doifp && this.fpfvgs.length > 0))) {
                     const f = this.newFVG(hi, lo, avg(hi, lo), islong, j - fk);
                     this.dg.fvgs++;
@@ -859,7 +862,8 @@ class FVGSIFVGOTE {
                     if (islong) lastlongfvg = f; else lastshortfvg = f;
                     // [SB] displacement middle candle, whatever the Delivery Engine options
                     f.dsp = fk === 3 ? deDispOK : deDispOK || gt(this.deRange[j - 1], this.deStd[j - 1]);
-                    if (!this.hasifp && this.hasfp && this.fpKept && P.doifp && this.fpfvgs.length > 0) {
+                    f.tiny = P.tinyOn && fhi - flo < this.tinyMax(); // [TINY]
+                    if (!sub && !this.hasifp && this.hasfp && this.fpKept && P.doifp && this.fpfvgs.length > 0) {
                         const fp = this.fpfvgs[this.fpfvgs.length - 1];
                         if (fp.islong !== f.islong) {
                             f.isifp = true;
@@ -868,7 +872,7 @@ class FVGSIFVGOTE {
                             this.fpfvgs.push(f);
                         }
                     }
-                    const fpDay = !this.hasfp && isfpNow && !f.isifp;
+                    const fpDay = !sub && !this.hasfp && isfpNow && !f.isifp;
                     if (fpDay) this.hasfp = true;
                     // [1PF] 1PFVG filter: all days, Mondays (week), or Mondays and Fridays
                     const dow = this.loc.dow;
@@ -887,7 +891,7 @@ class FVGSIFVGOTE {
                         this.clearlastfp();
                     } else if (!this.fponly && !f.isifp && (!P.deDisp || deDispOK)) {
                         const key = this.sbKey(j, j - fk); // [SB]
-                        const sbNew = this.sbTake(f, key);
+                        const sbNew = !sub && this.sbTake(f, key);
                         if (this.route(f, sbNew) && sbNew) {
                             if (key === this.sbLast && this.sbF) this.sbOff(this.sbF);
                             f.sb = true;
@@ -1231,7 +1235,7 @@ class FVGSIFVGOTE {
             hi, lo, ce, islong, start, end: null, rect: null, celine: null, isfp: false, iswfp: false, isffp: false, isifp: false, fptmp: false,
             sbar: null, hiln: null, loln: null, kept: false, kdir: 0, khold: null, dup: null, cand: false, own: false, ceOwn: false,
             shown: false, aplus: false, disp: false, dsp: false, brk: false, brkD: 0, mbD: 0,
-            lblD: 0, ote: false, sb: false, act: false, oLo: null, oHi: null,
+            lblD: 0, ote: false, sb: false, act: false, tiny: false, oLo: null, oHi: null,
             swp: false, ext: false, dbar: null   // [REL] last FVG before a sweep, extended by a merge, bar filled
         };
     }
@@ -1350,15 +1354,22 @@ class FVGSIFVGOTE {
     }
     endsAt(f) { return f.end === null ? this.j : f.end; }
     isDone(f, o, c) { return f.islong ? (c < f.lo || o < f.lo) : (c > f.hi || o > f.hi); }
+    // [TINY] tiny FVG limit for the chart timeframe
+    tinyMax() { return this.tfsecs >= 900 ? this.P.tinyHtf : this.P.tinyLtf; }
+    // [TINY] a gap of this size makes an FVG: over the min size, or tiny when tiny FVGs are drawn
+    fvgSzOk(sz) { return sz > this.P.minfvg || (this.P.tinyOn && sz > 0 && sz < this.tinyMax()); }
+    // [TINY] tiny FVGs pass the relevant and active filters (return false here to undo that)
+    tinyPass(f) { return f.tiny; }
     // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
-    relSmall(f) { return this.fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= this.P.mince; }
+    relSmall(f) { return this.fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= this.P.mince && !this.tinyPass(f); }
     // drawn transparent: regular FVGs in the IFVGs draw modes (not the silver bullet one with 1PFVGs+IFVGs+SB).
     // [ACT] FVG filter active: regular FVGs other than the active one and the silver bullet one, in every draw
     // mode; the active one is shown in the IFVGs draw modes too
     hidden(f) {
         const reg = !f.isfp && !f.isifp;
         const hid = this.hideReg && (this.ifvgOnly || (reg && !(this.sbMode && f.sb)));
-        return this.fltAct ? (reg && !f.act && !f.sb) || (hid && !f.act) : hid;
+        const act = f.act || this.tinyPass(f);
+        return this.fltAct ? (reg && !act && !f.sb) || (hid && !act) : hid;
     }
     bgColor(f) {
         const P = this.P;
@@ -1620,7 +1631,7 @@ class FVGSIFVGOTE {
         if (d) {
             f.dup = d;
             this.mergeZone(d, f);
-        } else if (this.fltOff || force) {
+        } else if (this.fltOff || force || (this.fltRel && this.tinyPass(f))) {
             shown = true;
         } else if (s.post < this.flN) {
             shown = true;
@@ -1741,7 +1752,7 @@ class FVGSIFVGOTE {
         if (nf && (!live(nf) || !(this.lfvgs.includes(nf) || this.sfvgs.includes(nf)))) nf = null;
         let best = null;
         for (const g of this.lfvgs.concat(this.sfvgs))
-            if (live(g) && this.l <= g.hi && this.h >= g.lo && (!best || g.start > best.start)) best = g;
+            if (live(g) && !g.tiny && this.l <= g.hi && this.h >= g.lo && (!best || g.start > best.start)) best = g;
         if (best) nf = best;
         const was = nf !== null && nf.act;
         if (this.actF) this.actF.act = false;

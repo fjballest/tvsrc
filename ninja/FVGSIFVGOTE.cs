@@ -2,7 +2,7 @@
 // FVGSIFVGOTE - Fair value gaps, 1st presented FVGs, inverse FVGs (IFVG) and ICT OTE, for NinjaTrader 8
 // ---------------------------------------------------------------------------------------------------------------------
 // Port of the TradingView Pine Script v6 indicator "FVGs+IFVG+OTE5" by franjballest
-// (source file FVGS+IFVG+OTE.txt, md5 5e1adc02b90727f4ec57e94766022586). Mozilla Public License 2.0, as the original.
+// (source file FVGS+IFVG+OTE.txt, md5 668f71e59d357579a186f6cc44a16f2b). Mozilla Public License 2.0, as the original.
 //
 // What it draws: FVG boxes (or no-fill boxes, or hi / lo / C.E. segments) with C.E. lines, the 1st presented FVG of the
 // session open (New York 09:30, or Madrid 09:00 for DAX) and its optional inverse, wick C.E. segments, IFVG candidates
@@ -146,6 +146,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             public bool ote;                       // [OTEF] OTE FVG
             public bool sb;                        // [SB] first FVG of a silver bullet window
             public bool act;                       // [ACT] the active FVG (FVG filter Active)
+            public bool tiny;                      // [TINY] tiny FVG, with tiny FVGs drawn
             public double oLo = double.NaN, oHi = double.NaN; // [OTEF] leg low / high
             public bool swp;                       // [REL] last FVG before a sweep: shown once it becomes an IFVG
             public bool ext;                       // [REL] extended by a merged duplicate
@@ -372,6 +373,9 @@ namespace NinjaTrader.NinjaScript.Indicators
                 MinFvgSize = 3;
                 MaxFvgSize = 10000;
                 FvgsKept = 200;
+                TinyFvgs = false;
+                TinyHtfSize = 8;
+                TinyLtfSize = 3;
                 MergeTolerance = 10;
                 SweepPivotLeft = 3;
                 SweepPivotRight = 3;
@@ -1455,7 +1459,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             Fvg best = null;
             for (int k = 0; k < 2; k++)
                 foreach (Fvg g in k == 0 ? lfvgs : sfvgs)
-                    if (!g.end.HasValue && g.dup == null && !g.kept && !g.cand && bl <= g.hi && bh >= g.lo
+                    if (!g.end.HasValue && g.dup == null && !g.kept && !g.cand && !g.tiny && bl <= g.hi && bh >= g.lo
                         && (best == null || g.start > best.start))
                         best = g;
             if (best != null)
@@ -1571,11 +1575,24 @@ namespace NinjaTrader.NinjaScript.Indicators
         {
             bool reg = !f.isfp && !f.isifp;
             bool hid = hideReg && (ifvgOnly || (reg && !(sbMode && f.sb)));
-            return fltAct ? (reg && !f.act && !f.sb) || (hid && !f.act) : hid;
+            bool act = f.act || TinyPass(f);
+            return fltAct ? (reg && !act && !f.sb) || (hid && !act) : hid;
         }
 
+        // [TINY] tiny FVG limit for the chart timeframe
+        private double TinyMax() { return (tfsecs >= 900 ? TinyHtfSize : TinyLtfSize) * sizeK; }
+
+        // [TINY] a gap of this size makes an FVG: over the min size, or tiny when tiny FVGs are drawn
+        private bool FvgSzOk(double sz) { return sz > MinFvgSize * sizeK || (TinyFvgs && sz > 0 && sz < TinyMax()); }
+
+        // [TINY] tiny FVGs pass the Relevant and Active filters (return false here to undo that)
+        private bool TinyPass(Fvg f) { return f.tiny; }
+
         // [REL] "relevant" filter: a plain FVG too small to draw its C.E.
-        private bool RelSmall(Fvg f) { return fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= CeMinHeight * sizeK; }
+        private bool RelSmall(Fvg f)
+        {
+            return fltRel && !f.isfp && !f.isifp && f.hi - f.lo <= CeMinHeight * sizeK && !TinyPass(f);
+        }
 
         // [CE] the C.E. line of a zone shown as IFVG (candidate or kept): as configured for the FVGs (min height,
         // style, width, attenuation), also when the FVG itself is not drawn (filtered, hidden or dropped). In the IFVG
@@ -1845,7 +1862,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                 f.dup = d;
                 MergeZone(d, f);
             }
-            else if (fltOff || force)
+            else if (fltOff || force || (fltRel && TinyPass(f)))
                 shown = true;
             else if (fsPost < flN)
             {
@@ -1951,9 +1968,10 @@ namespace NinjaTrader.NinjaScript.Indicators
             }
         }
 
-        private void Classify(Fvg f, bool fpNow)
+        // sub: tiny, under the min size ([TINY]): a plain FVG only
+        private void Classify(Fvg f, bool fpNow, bool sub)
         {
-            if (!hasifp && hasfp && fpKept && FpInverse && fpfvgs.Count > 0 && !fp1m)
+            if (!sub && !hasifp && hasfp && fpKept && FpInverse && fpfvgs.Count > 0 && !fp1m)
             {
                 Fvg fp = fpfvgs[fpfvgs.Count - 1];
                 if (fp.islong != f.islong)
@@ -1964,7 +1982,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     fpfvgs.Add(f);
                 }
             }
-            bool fpDay = !hasfp && fpNow && !f.isifp;
+            bool fpDay = !sub && !hasfp && fpNow && !f.isifp;
             DayOfWeek dow = ToZone(BarOpen(0), exchTz).DayOfWeek;
             if (fpDay) hasfp = true;
             if (fpDay && FpPass(dow))
@@ -1981,7 +1999,7 @@ namespace NinjaTrader.NinjaScript.Indicators
             else if (!fponly && !f.isifp && (!DisplacementOnly || f.disp))
             {
                 long key = SbKey(BarOpen(bi - f.sbar)); // [SB] f.sbar: its first candle
-                bool sbNew = SbTake(f, key);
+                bool sbNew = !sub && SbTake(f, key);
                 if (Route(f, sbNew) && sbNew)
                 {
                     if (key == sbLast && sbF != null)
@@ -3438,7 +3456,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     if (blow1 > bhi2 && !poorLiq) hi = blow1;
                     // [PL] poor liquidity: two up-close candles in a row with a gap make an FVG (as if one more was between)
                     int fk = 3;
-                    if (poorLiq && !(fhi - flo > MinFvgSize * sizeK) && c1 > o1 && c2 > o2 && l1 > Hp(2))
+                    if (poorLiq && !FvgSzOk(fhi - flo) && c1 > o1 && c2 > o2 && l1 > Hp(2))
                     {
                         hi = l1;
                         lo = Hp(2);
@@ -3446,7 +3464,8 @@ namespace NinjaTrader.NinjaScript.Indicators
                         flo = lo;
                         fk = 2;
                     }
-                    if (fhi - flo > MinFvgSize * sizeK && fhi - flo < MaxFvgSize * sizeK && (!DisplacementOnly || deDispOK || fpNow || ifpNow))
+                    bool sub = !(fhi - flo > MinFvgSize * sizeK); // [TINY] tiny, under the min size
+                    if (FvgSzOk(fhi - flo) && fhi - flo < MaxFvgSize * sizeK && (!DisplacementOnly || deDispOK || fpNow || ifpNow))
                     {
                         Fvg f = new Fvg();
                         f.hi = hi;
@@ -3460,7 +3479,8 @@ namespace NinjaTrader.NinjaScript.Indicators
                         f.disp = deDispOK;
                         lastlongfvg = f;
                         f.dsp = fk == 3 ? deDispOK : deDispOK || rangeL[bi - 1] > stdL[bi - 1] * DispStrength; // [SB]
-                        Classify(f, fpNow);
+                        f.tiny = TinyFvgs && fhi - flo < TinyMax(); // [TINY]
+                        Classify(f, fpNow, sub);
                     }
                 }
                 {
@@ -3472,7 +3492,7 @@ namespace NinjaTrader.NinjaScript.Indicators
                     if (bhi1 < blow2 && !poorLiq) lo = bhi1;
                     // [PL] poor liquidity: two down-close candles in a row with a gap make an FVG
                     int fk = 3;
-                    if (poorLiq && !(fhi - flo > MinFvgSize * sizeK) && c1 < o1 && c2 < o2 && h1 < Lp(2))
+                    if (poorLiq && !FvgSzOk(fhi - flo) && c1 < o1 && c2 < o2 && h1 < Lp(2))
                     {
                         hi = Lp(2);
                         lo = h1;
@@ -3480,7 +3500,8 @@ namespace NinjaTrader.NinjaScript.Indicators
                         flo = lo;
                         fk = 2;
                     }
-                    if (fhi - flo > MinFvgSize * sizeK && fhi - flo < MaxFvgSize * sizeK && (!DisplacementOnly || deDispOK || fpNow || ifpNow))
+                    bool sub = !(fhi - flo > MinFvgSize * sizeK); // [TINY] tiny, under the min size
+                    if (FvgSzOk(fhi - flo) && fhi - flo < MaxFvgSize * sizeK && (!DisplacementOnly || deDispOK || fpNow || ifpNow))
                     {
                         Fvg f = new Fvg();
                         f.hi = hi;
@@ -3494,7 +3515,8 @@ namespace NinjaTrader.NinjaScript.Indicators
                         f.disp = deDispOK;
                         lastshortfvg = f;
                         f.dsp = fk == 3 ? deDispOK : deDispOK || rangeL[bi - 1] > stdL[bi - 1] * DispStrength; // [SB]
-                        Classify(f, fpNow);
+                        f.tiny = TinyFvgs && fhi - flo < TinyMax(); // [TINY]
+                        Classify(f, fpNow, sub);
                     }
                 }
             }
@@ -3995,6 +4017,25 @@ namespace NinjaTrader.NinjaScript.Indicators
         [Range(2, 500)]
         [Display(Name = "Size: keep", GroupName = "FVG Settings", Order = 205, Description = "Number of FVGs to keep (per bias).")]
         public int FvgsKept { get; set; }
+
+        [NinjaScriptProperty]
+        [Display(Name = "Tiny FVGs: draw", GroupName = "FVG Settings", Order = 2051, Description = "Draw tiny FVGs, "
+            + "also when under Size: min (any gap); the FVG filters Relevant and Active show them all. Under Size: min "
+            + "they are plain FVGs only (never a 1PFVG, its inverse or a silver bullet FVG), and they never become the "
+            + "active FVG.")]
+        public bool TinyFvgs { get; set; }
+
+        [NinjaScriptProperty]
+        [Range(0, double.MaxValue)]
+        [Display(Name = "Tiny FVGs: under (15m and up)", GroupName = "FVG Settings", Order = 2052, Description = "Tiny "
+            + "FVG size limit (points, scaled as the other sizes) on 15m charts and up.")]
+        public double TinyHtfSize { get; set; }
+
+        [NinjaScriptProperty]
+        [Range(0, double.MaxValue)]
+        [Display(Name = "Tiny FVGs: under (below 15m)", GroupName = "FVG Settings", Order = 2053, Description = "Tiny "
+            + "FVG size limit (points, scaled as the other sizes) below 15m.")]
+        public double TinyLtfSize { get; set; }
 
         [NinjaScriptProperty]
         [Range(0, 50)]

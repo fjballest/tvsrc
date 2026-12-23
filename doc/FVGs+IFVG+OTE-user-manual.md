@@ -138,6 +138,8 @@ An FVG is **mitigated** when a candle closes or opens beyond its far side: below
 
 The script keeps the last **keep** (200) bullish and the last 200 bearish FVGs; older ones are deleted.
 
+**Tiny FVGs** (off by default) are FVGs smaller than 8 points on 15m charts and up, and smaller than 3 points below 15m (both inputs, scaled like the other sizes). When on, they are drawn even when under **Size: min** (any gap counts), and the FVG filters `relevant`, `recent relevant` and `active` always show them (they look like any other FVG, without the small-FVG fading of `relevant`). A tiny FVG under **Size: min** is only a plain FVG: it never becomes a 1PFVG, an inverse 1PFVG or the silver bullet FVG, so turning tiny FVGs on does not move those. Tiny FVGs never become the active FVG (the active one stays the last bigger FVG price traded into). They do feed the IFVG logic like any FVG, and they count for **keep**, so on low timeframes many tiny FVGs push older FVGs out sooner.
+
 ### Merging near-identical FVGs
 
 ICT price action often prints a second FVG at almost the same place as an existing one. With **Merge tol. %** at 10, a new FVG (of either bias) whose high and low are each within 10% of its height of an existing drawn FVG is not drawn. The existing box absorbs it: it is widened to the higher high and lower low, its C.E. moves, and if it had been mitigated it is opened again. The absorbed FVG still feeds the IFVG logic, so the merged box can become the IFVG box. A box currently shown as an IFVG is never widened, and it does not absorb an FVG that would be an IFVG candidate of the other direction (a bearish FVG at the zone of an `IFVG-`, a bullish one at an `IFVG+`): that one gets its own box, so the IFVG is kept. Set the tolerance to 0 to turn merging off.
@@ -447,6 +449,7 @@ Inputs on one line in the settings dialog are listed together; a field without i
 | Size: min | 3 (1 - 1000) | Minimum FVG height (wick gap) to be valid. |
 | max | 10000 (min 100) | Ignore FVGs larger than this (bad data with huge gaps). |
 | keep | 200 (2 - 500) | Number of bullish and of bearish FVGs kept. |
+| Tiny FVGs: draw, under (15m and up / below) | Off, 8, 3 | Draw tiny FVGs, those under the first size on 15m charts and up or under the second one below 15m (also under Size: min), and let the `relevant` and `active` filters show them all (section 4). |
 | Merge tol. % | 10 (0 - 50) | A new FVG whose high and low are within this % of its height of an older drawn FVG is merged into it. 0 = off. |
 | sweep pivots L, R (2nd and 3rd field) | 3, 3 | Pivot lengths of the short-term highs / lows used by the FVG filter. |
 | FVG style | `Box` | `Box`, `Box, no fill`, `Segments (hi / lo / C.E.)`. |
