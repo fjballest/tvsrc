@@ -25,7 +25,7 @@ NinjaTrader regenerates the "NinjaScript generated code" block of each file when
 
 Each file's header has the full list. The main ones:
 
-- The D / W / M and 15m / 1H / 4H data are loaded as extra data series. Those candles follow your NinjaTrader trading-hours template, so they can differ from TradingView's.
+- The D / W / M and 5m / 15m / 1H / 4H data are loaded as extra data series. Those candles follow your NinjaTrader trading-hours template, so they can differ from TradingView's.
 - Box labels are separate text objects, because NinjaTrader rectangles cannot hold text.
 - Pine's 500-object limit is gone.
 - The time zone choice is a market setting: US, EU or Auto.

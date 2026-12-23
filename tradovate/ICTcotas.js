@@ -2,14 +2,14 @@
  * ICTcotas for Tradovate (Code Explorer custom indicator, JavaScript)
  * ----------------------------------------------------------------------------
  * Daily, weekly and monthly Fair Value Gaps (FVG / IFVG), Volume Imbalances (VI)
- * and wick CE levels, plus FVG boxes (and optional wick CEs) of the 15m / 1H /
- * 4H / D / W / M candles. Each FVG / VI is drawn with its high, low and CE
+ * and wick CE levels, plus FVG boxes (and optional wick CEs) of the 5m / 15m /
+ * 1H / 4H / D / W / M candles. Each FVG / VI is drawn with its high, low and CE
  * (midpoint). Wicks are grouped (consecutive candles with a qualifying wick on
  * the same side) and the CE of the longest wick of the group is drawn. FVGs
  * closed through become IFVGs. Mitigated levels are removed.
  *
  * Port of the TradingView Pine Script v6 indicator ICTcotas.txt
- * (md5 51f2648faf6647a7cb4aee38e232989a), (c) franjballest, Mozilla Public
+ * (md5 45029bc9a7e92ed1e6e3bc790aeb5285), (c) franjballest, Mozilla Public
  * License 2.0 (https://mozilla.org/MPL/2.0/). Same logic, same inputs (as
  * camelCase parameters) and the same defaults.
  *
@@ -26,7 +26,7 @@
  *     the chart bars by timestamp: trading days start at sessionStartHour
  *     (default 18:00) America/New_York, weeks on Sunday at that hour, months
  *     by the calendar month of the trading day, 4H candles aligned to the
- *     session start, 1H / 15m to the clock. They therefore only exist inside
+ *     session start, 1H / 15m / 5m to the clock. They therefore only exist inside
  *     the loaded chart history, the first (usually partial) candle of each
  *     timeframe is discarded, and a candle's OHLC is that of the chart bars it
  *     contains (missing bars or a different exchange session change it).
@@ -60,13 +60,14 @@ const { px, du, op } = require("./tools/graphics");
 // ============================================================ constants
 const HOUR = 3600000;
 const DAY = 86400000;
-const MF_SECS = [900, 3600, 14400, 86400, 604800, 2628003];
+const MF_SECS = [300, 900, 3600, 14400, 86400, 604800, 2628003];
 
 // only timeframes above the chart are used, never the chart's own
 function mfOk(s, tfs) {
     return s > tfs;
 }
-const MF_NAMES = ["15m", "1H", "4H", "D", "W", "M"];
+const MF_NAMES = ["5m", "15m", "1H", "4H", "D", "W", "M"];
+const MF_AGG = ["m5", "m15", "h1", "h4", "d", "w", "m"];
 const FONT = { tiny: 7, small: 9, normal: 11, large: 14, huge: 18 };
 const DASH = { solid: 1, dashed: 4, dotted: 3 };
 const STYLES = { solid: "solid", dashed: "dashed", dotted: "dotted" };
@@ -94,6 +95,7 @@ function makeKeyFns(sessHour) {
     const loc = t => t + nyOffset(t);
     const tday = t => Math.floor((loc(t) + shift) / DAY);
     return {
+        m5: t => Math.floor(loc(t) / (5 * 60000)),
         m15: t => Math.floor(loc(t) / (15 * 60000)),
         h1: t => Math.floor(loc(t) / HOUR),
         h4: t => Math.floor((loc(t) + shift) / (4 * HOUR)),
@@ -190,7 +192,7 @@ function newState(keys) {
         datr: null,   // daily ATR(14): RMA of the true range of completed daily candles
         aggs: {
             d: new HtfAgg(keys.d), w: new HtfAgg(keys.w), m: new HtfAgg(keys.m),
-            m15: new HtfAgg(keys.m15), h1: new HtfAgg(keys.h1), h4: new HtfAgg(keys.h4)
+            m5: new HtfAgg(keys.m5), m15: new HtfAgg(keys.m15), h1: new HtfAgg(keys.h1), h4: new HtfAgg(keys.h4)
         }
     };
 }
@@ -221,14 +223,19 @@ class Engine {
         return this.cfg.fixedTfSecs > 0 ? this.cfg.fixedTfSecs : this.S.tfsecs;
     }
 
+    // timeframe i counts for "plus the next higher": above the chart, and 5m only on charts up to 2m
+    // (3m and 4m charts go on to 15m)
+    mfNextOk(i) {
+        const tfs = this.tfsecs();
+        return mfOk(MF_SECS[i], tfs) && (i !== 0 || tfs <= 120);
+    }
+
     mfEnabled(i) {
         const c = this.cfg;
-        const tfs = this.tfsecs();
-        const s = MF_SECS[i];
-        let on = c.doMf && mfOk(s, tfs) && c.mfSel[i];
-        if (c.doMf && s > tfs && c.mfNext > 0) {
+        let on = c.doMf && mfOk(MF_SECS[i], this.tfsecs()) && c.mfSel[i];
+        if (c.doMf && c.mfNext > 0 && this.mfNextOk(i)) {
             let rank = 0;
-            for (let j = 0; j < i; j++) if (MF_SECS[j] > tfs) rank++;
+            for (let j = 0; j < i; j++) if (this.mfNextOk(j)) rank++;
             if (rank < c.mfNext) on = true;
         }
         return on;
@@ -236,7 +243,7 @@ class Engine {
 
     wkEnabled(i) {
         const c = this.cfg;
-        return c.doWk && mfOk(MF_SECS[i], this.tfsecs()) && ((i === 1 && c.wk1h) || (i === 2 && c.wk4h));
+        return c.doWk && mfOk(MF_SECS[i], this.tfsecs()) && ((i === 2 && c.wk1h) || (i === 3 && c.wk4h));
     }
 
     kill(l) {
@@ -381,7 +388,7 @@ class Engine {
         const topP = Math.max(k2.o, k2.c), botP = Math.min(k2.o, k2.c);
         const topC = Math.max(k1.o, k1.c), botC = Math.min(k1.o, k1.c);
         // no FVG / IFVG lines for D, W or M when the same timeframe is drawn as boxes (redundant)
-        if (c.doFvg && !this.mfEnabled(tfi + 3)) this.addFvgs(0, tfi, c.fvgMin, k1, k2, k3, barIdx);
+        if (c.doFvg && !this.mfEnabled(tfi + 4)) this.addFvgs(0, tfi, c.fvgMin, k1, k2, k3, barIdx);
         if (c.doVi) {
             if (botC > topP && k1.l <= k2.h && botC - topP >= c.viMin) this.addLvl(1, tfi, 1, topP, botC, k1.t);
             if (topC < botP && k1.h >= k2.l && botP - topC >= c.viMin) this.addLvl(1, tfi, -1, topC, botP, k1.t);
@@ -438,7 +445,7 @@ class Engine {
         const tfs = this.tfsecs();
         const barMs = tfs * 1000;
         const ev = {};
-        for (const k of ["d", "w", "m", "m15", "h1", "h4"]) ev[k] = A[k].push(j, b, barMs);
+        for (const k of ["d", "w", "m", "m5", "m15", "h1", "h4"]) ev[k] = A[k].push(j, b, barMs);
         // D, W and M levels only on lower chart timeframes, never the chart's own
         const dayOk = c.doDaily && tfs < 86400;
         const wkOk = c.doWeekly && tfs < 604800;
@@ -454,11 +461,10 @@ class Engine {
         if (dayOk && ev.d) { this.processTf(0, A.d, j); tfc[0] = A.d.get(1).c; }
         if (wkOk && ev.w) { this.processTf(1, A.w, j); tfc[1] = A.w.get(1).c; }
         if (monOk && ev.m) { this.processTf(2, A.m, j); tfc[2] = A.m.get(1).c; }
-        const mfAgg = ["m15", "h1", "h4", "d", "w", "m"];
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < MF_SECS.length; i++) {
             const fvgOn = this.mfEnabled(i);
             const wkOn = this.wkEnabled(i);
-            const name = mfAgg[i];
+            const name = MF_AGG[i];
             if ((fvgOn || wkOn) && ev[name]) {
                 const g = A[name];
                 if (fvgOn) this.addFvgs(3, 3 + i, c.mfMin, g.get(1), g.get(2), g.get(3), j);
@@ -557,6 +563,7 @@ function buildConfig(p, chart, ci) {
         doFvg: bool(p.doFvg, true),
         nFvg: clamp(Math.round(num(p.nFvg, 8)), 1, 20),
         fvgMin: Math.max(0, num(p.fvgMin, 0)) * sizeK,
+        tinyMax: Math.max(0, num(p.tinyMax, 8)) * sizeK,
         fvgSty: sty(p.fvgSty, "solid"),
         fvgWid: clamp(Math.round(num(p.fvgWid, 1)), 1, 3),
         fvgCeSty: sty(p.fvgCeSty, "dotted"),
@@ -589,11 +596,12 @@ function buildConfig(p, chart, ci) {
         doUlw: bool(p.doUlw, true), txtUlw: str(p.txtUlw, "ULW"),
 
         doMf: bool(p.doMf, true),
-        mfNext: clamp(Math.round(num(p.mfNext, 0)), 0, 6),
-        mfSel: [bool(p.mf15, false), bool(p.mf1h, true), bool(p.mf4h, true), bool(p.mfD, false), bool(p.mfW, false), bool(p.mfM, false)],
+        mfNext: clamp(Math.round(num(p.mfNext, 0)), 0, 7),
+        mfSel: [bool(p.mf5, false), bool(p.mf15, false), bool(p.mf1h, true), bool(p.mf4h, true), bool(p.mfD, false), bool(p.mfW, false), bool(p.mfM, false)],
         nMf: clamp(Math.round(num(p.nMf, 6)), 1, 20),
         mfMin: Math.max(0, num(p.mfMin, 0)) * sizeK,
         mfCol: [
+            [str(p.mf5Bull, "#00BCD4"), str(p.mf5Bear, "#E91E63")],
             [str(p.mf15Bull, "#00E676"), str(p.mf15Bear, "#880E4F")],
             [str(p.mf1hBull, "#4CAF50"), str(p.mf1hBear, "#F23645")],
             [str(p.mf4hBull, "#089981"), str(p.mf4hBear, "#FF9800")],
@@ -668,11 +676,19 @@ function attW(c, w, rank) {
 function attT(c, t, rank) {
     return Math.floor(Math.min(100, t + (100 - t) * attE(c, rank) * 0.2));
 }
-// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 15m / 1H minor;
-// volume imbalances and wick levels one rank lower than FVGs
-function rankOf(l) {
-    const b = l.tfi === 1 || l.tfi === 2 || l.tfi === 7 || l.tfi === 8 ? 0 : l.tfi === 0 || l.tfi === 5 || l.tfi === 6 ? 1 : 2;
-    return Math.min(2, b + (l.kind === 0 || l.kind === 3 ? 0 : 1));
+// tiny FVG / IFVG (also by timeframe): smaller than tinyMax
+function tiny(c, l) {
+    return (l.kind === 0 || l.kind === 3) && c.tinyMax > 0 && l.hi - l.lo < c.tinyMax;
+}
+// labels in bold as set, always for a tiny FVG
+function boldOf(c, l) {
+    return c.lblBold || tiny(c, l);
+}
+// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 5m / 15m / 1H minor;
+// volume imbalances and wick levels one rank lower than FVGs, tiny FVGs one rank higher
+function rankOf(c, l) {
+    const b = l.tfi === 1 || l.tfi === 2 || l.tfi === 8 || l.tfi === 9 ? 0 : l.tfi === 0 || l.tfi === 6 || l.tfi === 7 ? 1 : 2;
+    return Math.max(0, Math.min(2, b + (l.kind === 0 || l.kind === 3 ? 0 : 1)) - (tiny(c, l) ? 1 : 0));
 }
 function tcol(c, tfi, d) {
     if (tfi >= 3) return c.mfCol[tfi - 3][d === 1 ? 0 : 1];
@@ -743,7 +759,7 @@ function fillT(c, t, rk, kind, h, datr) {
 
 // level of kind 0, 1, 2 or 4 (Pine draw). datr: daily ATR, for one label when hi / lo / CE labels overlap
 function drawLvl(c, l, x, items, datr, lbls) {
-    const rk = rankOf(l);
+    const rk = rankOf(c, l);
     const col = attL(c, tcol(c, l.tfi, l.dir), rk);
     const w = attW(c, kwid(c, l.kind, l.tfi), rk);
     const s1 = ksty(c, l.kind);
@@ -759,9 +775,12 @@ function drawLvl(c, l, x, items, datr, lbls) {
     for (const [part, y, s, txt, nm] of parts) {
         if (!kshow(c, l.kind, part)) continue;
         items.push(linesItem(k + nm, [seg(l.t, y, x, y)], col, w, s));
-        if (c.doLbl && !one) lbls.push({ key: k + nm + "lb", y, txt: lbltxt(c, l, txt), col, rk });
+        if (c.doLbl && !one) lbls.push({ key: k + nm + "lb", y, txt: lbltxt(c, l, txt), col, rk, bold: boldOf(c, l) });
     }
-    if (one) lbls.push({ key: k + "celb", y: sce ? l.ce : (l.hi + l.lo) / 2, txt: lbltxt(c, l, "").trim(), col, rk });
+    if (one) {
+        const y = sce ? l.ce : (l.hi + l.lo) / 2;
+        lbls.push({ key: k + "celb", y, txt: lbltxt(c, l, "").trim(), col, rk, bold: boldOf(c, l) });
+    }
 }
 
 // labels closer than lblMerge x daily ATR become one label, "D VI / D FVG lo", at the price and in the
@@ -778,14 +797,14 @@ function drawLbls(c, x, items, datr, lbls) {
         const b = es[best];
         let txt = b.txt;
         for (let k = i; k < j; k++) if (k !== best) txt += " / " + es[k].txt;
-        items.push(textItem(b.key, x, b.y, txt, b.col, c.lblFont, c.lblBold, "left"));
+        items.push(textItem(b.key, x, b.y, txt, b.col, c.lblFont, b.bold, "left"));
         i = j;
     }
 }
 
 // FVG by timeframe (Pine drawM)
 function drawMf(c, l, x, items) {
-    const rk = rankOf(l);
+    const rk = rankOf(c, l);
     const cf = c.mfCol[l.tfi - 3][l.dir === 1 ? 0 : 1];
     const col = attL(c, cf, rk);
     const mw = attW(c, c.mfWid, rk);
@@ -807,14 +826,14 @@ function drawMf(c, l, x, items) {
         const ty = (c.mfLShowType ? (l.inv ? c.txtIfvg : c.txtFvg) : "") + sg;
         const tfn = c.mfLShowTf ? MF_NAMES[l.tfi - 3] : "";
         const txt = tfn + (tfn !== "" && ty !== "" ? " " : "") + ty;
-        items.push(textItem(k + "lb", lx, y, txt, col, c.mfLFont, c.lblBold, align));
+        items.push(textItem(k + "lb", lx, y, txt, col, c.mfLFont, boldOf(c, l), align));
     }
 }
 
 // FVG by timeframe in the right margin (Pine drawMM): box in its timeframe column, CE line, arrow label,
 // extended levels
 function drawMfMargin(c, l, eng, lastIdx, items) {
-    const rk = rankOf(l);
+    const rk = rankOf(c, l);
     const cf = c.mfCol[l.tfi - 3][l.dir === 1 ? 0 : 1];
     const col = attL(c, cf, rk);
     const mw = attW(c, c.mfWid, rk);
@@ -845,7 +864,7 @@ function drawMfMargin(c, l, eng, lastIdx, items) {
         // (Tradovate does not break text at "\n" and misplaces centerBottom / centerTop text)
         const xm = Math.floor((x0 + x1) / 2);
         const tf = c.mfLShowTf ? MF_NAMES[l.tfi - 3] + (l.inv ? "i" : "") + " " : "";
-        items.push(textItem(k + "lb", xm, y, tf + (l.dir === 1 ? "\u2191" : "\u2193"), cm, c.mfLFont, c.lblBold, "center"));
+        items.push(textItem(k + "lb", xm, y, tf + (l.dir === 1 ? "\u2191" : "\u2193"), cm, c.mfLFont, boldOf(c, l), "center"));
     }
 }
 
@@ -1128,6 +1147,8 @@ module.exports = {
         doFvg: predef.paramSpecs.bool(true),
         nFvg: int(8, 1),
         fvgMin: num0(0),
+        // tiny FVGs: dimmed one rank less, labels always bold (0: off)
+        tinyMax: num0(8),
         fvgSty: styleEnum("solid"),
         fvgWid: int(1, 1),
         fvgCeSty: styleEnum("dotted"),
@@ -1165,9 +1186,10 @@ module.exports = {
         // ULW CE: D / W / M candle with both wicks long, midpoint between the two wick CEs
         doUlw: predef.paramSpecs.bool(true),
         txtUlw: predef.paramSpecs.text("ULW"),
-        // FVGs and wick CE by timeframe (15m / 1H / 4H / D / W / M)
+        // FVGs and wick CE by timeframe (5m / 15m / 1H / 4H / D / W / M)
         doMf: predef.paramSpecs.bool(true),
         mfNext: int(0, 0),
+        mf5: predef.paramSpecs.bool(false),
         mf15: predef.paramSpecs.bool(false),
         mf1h: predef.paramSpecs.bool(true),
         mf4h: predef.paramSpecs.bool(true),
@@ -1176,6 +1198,8 @@ module.exports = {
         mfM: predef.paramSpecs.bool(false),
         nMf: int(6, 1),
         mfMin: num0(0),
+        mf5Bull: predef.paramSpecs.color("#00BCD4"),
+        mf5Bear: predef.paramSpecs.color("#E91E63"),
         mf15Bull: predef.paramSpecs.color("#00E676"),
         mf15Bear: predef.paramSpecs.color("#880E4F"),
         mf1hBull: predef.paramSpecs.color("#4CAF50"),

@@ -9,7 +9,7 @@ ICTcotas is a standalone Pine Script v6 overlay that draws price-delivery arrays
 It works in two layers:
 
 - **Timeframe levels**: FVGs, VIs and wick CEs of the daily, weekly and monthly candles, drawn as lines with the high, low and CE of each level, in the same style as ICTlevels.
-- **FVGs by timeframe**: FVGs, and optionally wick CEs, of 15m, 1H, 4H, D, W and M candles, drawn as boxes with a CE box, a formation marker and a label.
+- **FVGs by timeframe**: FVGs, and optionally wick CEs, of 5m, 15m, 1H, 4H, D, W and M candles, drawn as boxes with a CE box, a formation marker and a label.
 
 | Level | Kind code | What it is |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ It works in two layers:
 | Volume imbalance | 1 | Gap between the bodies of two consecutive candles while their wicks still overlap |
 | Wick CE | 2 | Midpoint of the longest wick of a group of consecutive same-side wicks |
 | ULW CE | 4 | D / W / M candle with both wicks qualifying: midpoint between its upper wick CE and its lower wick CE |
-| FVG by timeframe | 3 | FVG of a 15m, 1H, 4H, D, W or M candle selected in its own input group |
+| FVG by timeframe | 3 | FVG of a 5m, 15m, 1H, 4H, D, W or M candle selected in its own input group |
 
 Objects are placed with `xloc.bar_time`, and every level extends to the right margin of the chart. Levels removed by the mitigation rule disappear.
 
@@ -49,10 +49,10 @@ Inputs are grouped by type of level. Related controls share a row with `inline`.
 | General | Daily, weekly and monthly on or off; extra line width per timeframe step (`wextra`, weekly gets one step more than daily and monthly two); mitigation rule (`mitig`): Never, CE touched, Fully filled (wick), Fully filled (close) |
 | Colors (by timeframe) | Bull and bear colors for daily, weekly and monthly, shared by every PD array of that timeframe |
 | Labels | Show labels; bold; direction (+/-); size; offset in bars; label text per timeframe (D, W, M) and per part (hi, lo, CE) |
-| Fair Value Gaps | Draw, keep (up to 20), minimum size; line style, width and CE style; show hi, lo, CE; no fill and transparency; label; IFVG inversion and its label; overlap rule (Most recent, Enclosing, Keep all); extend the range to include VIs with candle 2 |
+| Fair Value Gaps | Draw, keep (up to 20), minimum size, tiny FVG max size (`tinyIn`, 8); line style, width and CE style; show hi, lo, CE; no fill and transparency; label; IFVG inversion and its label; overlap rule (Most recent, Enclosing, Keep all); extend the range to include VIs with candle 2 |
 | Volume Imbalances | Draw, keep, minimum size; styles; show hi, lo, CE; no fill and transparency; label |
 | Wick CE | Draw, keep, minimum wick as a percentage of the candle range (default 30); line style and width; upper and lower wick labels; ULW CE (`doulw`) and its label (`txtulw`) |
-| FVGs and wick CE by timeframe | Draw; plus N next higher timeframes; 15m, 1H, 4H, D, W, M tick boxes; keep per timeframe and minimum size; bull and bear colors per timeframe; outline style and width; fill (`mffill`: never, at margin (default), always) and transparency; formation marker; CE box and its style; labels with TF, FVG/IFVG and direction parts; label size, position and vertical anchor; wick CE for 1H and 4H; right margin layout (`mfmargin`, off) with offset (`mfmoff`, 4) and box width (`mfmw`, 4); extend levels (`mfext`, off) to the point set by `mfextto` ("for" `mfextn` (20) candles, "to start" of the FVG, or "to creation", the end of its third candle) |
+| FVGs and wick CE by timeframe | Draw; plus N next higher timeframes (5m counts only on charts up to 2m, `mfNextOk`); 5m, 15m, 1H, 4H, D, W, M tick boxes; keep per timeframe and minimum size; bull and bear colors per timeframe; outline style and width; fill (`mffill`: never, at margin (default), always) and transparency; formation marker; CE box and its style; labels with TF, FVG/IFVG and direction parts; label size, position and vertical anchor; wick CE for 1H and 4H; right margin layout (`mfmargin`, off) with offset (`mfmoff`, 4) and box width (`mfmw`, 4); extend levels (`mfext`, off) to the point set by `mfextto` ("for" `mfextn` (20) candles, "to start" of the FVG, or "to creation", the end of its third candle) |
 
 The by-timeframe group has several defaults chosen on purpose. It is on by default (1H and 4H ticked), the fill is off, the CE box has zero height and the label position is Inside right. The label anchor is the CE of the FVG unless set to High or Low.
 
@@ -63,7 +63,7 @@ There is a single user-defined type, `Lvl`. One instance is one level, and it al
 | Field | Meaning |
 | --- | --- |
 | `kind` | 0 FVG or IFVG, 1 volume imbalance, 2 wick CE, 3 FVG by timeframe, 4 ULW CE |
-| `tfi` | Timeframe index: 0 daily, 1 weekly, 2 monthly, and 3 to 8 for 15m, 1H, 4H, D, W, M of the by-timeframe layer |
+| `tfi` | Timeframe index: 0 daily, 1 weekly, 2 monthly, and 3 to 9 for 5m, 15m, 1H, 4H, D, W, M of the by-timeframe layer |
 | `dir` | 1 bullish (support), -1 bearish (resistance). Lower wicks count as bullish, upper wicks as bearish |
 | `hi`, `lo`, `ce` | Upper edge, lower edge and midpoint |
 | `t` | Left edge time. Never earlier than `tfirst`, the first bar of the chart |
@@ -81,8 +81,8 @@ Global state:
 | Variable | Content |
 | --- | --- |
 | `lvls` | `array<Lvl>` with every live level of all kinds and timeframes |
-| `wcur` | `array<Lvl>` of 12 entries, indexed `tfi * 2 + side` (side 0 upper wick, 1 lower wick). It holds the level of the wick group currently open for each timeframe and side |
-| `mfSecs`, `mfTfs`, `mfNames` | Seconds, `request.security` strings and display names of the six by-timeframe candidates |
+| `wcur` | `array<Lvl>` of 14 entries, indexed `tfi * 2 + side` (side 0 upper wick, 1 lower wick). It holds the level of the wick group currently open for each timeframe and side |
+| `mfSecs`, `mfTfs`, `mfNames` | Seconds, `request.security` strings and display names of the seven by-timeframe candidates |
 | `mfSel` | Which of them are ticked |
 | `mfLastT` | Last candle time seen for each, used to detect a new candle |
 | `tfirst` | Time of the first chart bar |
@@ -136,7 +136,7 @@ After a level is added, `addLvl` counts the live levels of the same kind and tim
 
 ### Inversion and mitigation
 
-`runMit` runs on every chart bar. With `doifvg` on, a live FVG (kind 0 or 3) is inverted when a candle of its own timeframe closes beyond its far edge, never on a chart close. The per-bar array `tfNew` (9 entries, by `tfi`) is set when a candle of that timeframe completed on this chart bar (`newD` / `newW` / `newM`, or a new `t0` in the by-timeframe loop), and the `var` array `tfClose` holds that candle's close (`dC1`, `wC1`, `mC1`, `u1`); `runMit` tests only levels whose `tfi` has `tfNew`, against `tfClose`. NinjaTrader: `CloseTf(tfi, close)` from `OnHtfBar` with `Closes[k][off]` does the inversion and the Fully filled (close) rule (levels flipped there skip the next `RunMit`, `flippedNow`); `RunMit` keeps only the CE and wick rules. Tradovate: `applyBar` passes `tfc` (tfi to the completed candle's close) to `runMit`, for the inversion and the close rule. ICTScalp and its generated variants copy this. Beyond the far edge means below the low of a bullish one, above the high of a bearish one. It becomes an IFVG, its direction flips, and it is renamed. After the flip the usual mitigation rule applies to it. All other levels, and FVGs when `doifvg` is off, use the mitigation rule chosen in General:
+`runMit` runs on every chart bar. With `doifvg` on, a live FVG (kind 0 or 3) is inverted when a candle of its own timeframe closes beyond its far edge, never on a chart close. The per-bar array `tfNew` (10 entries, by `tfi`) is set when a candle of that timeframe completed on this chart bar (`newD` / `newW` / `newM`, or a new `t0` in the by-timeframe loop), and the `var` array `tfClose` holds that candle's close (`dC1`, `wC1`, `mC1`, `u1`); `runMit` tests only levels whose `tfi` has `tfNew`, against `tfClose`. NinjaTrader: `CloseTf(tfi, close)` from `OnHtfBar` with `Closes[k][off]` does the inversion and the Fully filled (close) rule (levels flipped there skip the next `RunMit`, `flippedNow`); `RunMit` keeps only the CE and wick rules. Tradovate: `applyBar` passes `tfc` (tfi to the completed candle's close) to `runMit`, for the inversion and the close rule. ICTScalp and its generated variants copy this. Beyond the far edge means below the low of a bullish one, above the high of a bearish one. It becomes an IFVG, its direction flips, and it is renamed. After the flip the usual mitigation rule applies to it. All other levels, and FVGs when `doifvg` is off, use the mitigation rule chosen in General:
 
 | Rule | A bullish level is removed when | A bearish level is removed when |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ All objects use `xloc.bar_time`. The left edge is the level's time `t` and the r
 2. A high line, a low line and a CE line, each only when `kshow` allows it. Wick levels show only the CE.
 3. A label at the right end of each line when labels are on, or a single label at the CE (text without the part, "D VI") when the labels would overlap: the distance between neighbouring labels (half the range when the CE is shown, else the range) is below `lblmrg` times the daily ATR `dAtr`. `dAtr` is an RMA(14) of the true range of completed daily candles (chart candles on D charts and above), updated when a new daily candle starts; the ports compute it the same way from their daily candles. Labels are not created by `draw` itself: it queues them (`LblE`: level, part, price, text, color, rank) in `lbls`, and `lblApply` sorts them by price, groups those within `lblmrg * dAtr` of the first of a group, and draws one label per group with the texts joined by " / ", at the price and color of the entry with the lowest rank (the lowest price on ties). Label slots a level did not get this time are deleted.
 
-Attenuation (`attLvl`, 2 by default) uses the ICTlevels functions `attE`, `attL`, `attW` and `attT` with the rank of the level (`rank`): weekly and monthly levels are important, daily and 4H normal, 15m and 1H minor, and VIs, wick CEs and ULW CEs one rank below FVGs of their timeframe. Line and label colors, widths and fill transparencies of all three drawing methods go through them. The rectangles of kinds 0 and 1 use `fillT` instead: `attT` up to level 1, a faster fade at level 2 (0.35 per dimming step, capped at 0.9) and no fill at levels 3 and 4, except for VIs no wider than 0.1 `dAtr` while there are at most three of them (`vinar`, counted on the last bar). In the right margin layout (`drawMM`) the boxes, labels and links to the boxes use rank 0; only the extended levels over the candles use the level's rank. Tradovate blends faded colors into `attbg` because it ignores color alpha.
+Attenuation (`attLvl`, 2 by default) uses the ICTlevels functions `attE`, `attL`, `attW` and `attT` with the rank of the level (`rank`): weekly and monthly levels are important, daily and 4H normal, 5m, 15m and 1H minor, and VIs, wick CEs and ULW CEs one rank below FVGs of their timeframe. A tiny FVG (kinds 0 and 3, `hi - lo` below `tinymax`, the input `tinyIn` scaled by `sizeK`; method `tiny`) is one rank above (never above important), and its labels are bold whatever `lblbold` says (method `bold`, used by `mkLbl`, `drawM` and `drawMM`; for a combined label, that of the representative level). Line and label colors, widths and fill transparencies of all three drawing methods go through them. The rectangles of kinds 0 and 1 use `fillT` instead: `attT` up to level 1, a faster fade at level 2 (0.35 per dimming step, capped at 0.9) and no fill at levels 3 and 4, except for VIs no wider than 0.1 `dAtr` while there are at most three of them (`vinar`, counted on the last bar). In the right margin layout (`drawMM`) the boxes, labels and links to the boxes use rank 0; only the extended levels over the candles use the level's rank. Tradovate blends faded colors into `attbg` because it ignores color alpha.
 
 Line width is the base width of the kind plus `tfi * wextra`, so weekly levels are thicker than daily ones and monthly ones thicker still. High and low lines use the hi/lo style of the kind, the CE line its CE style. Wick levels use their single style for the line.
 
@@ -247,7 +247,7 @@ Every function that would otherwise return nothing ends in `true`, because Pine 
 ### Extension points
 
 - A new kind of level: add a kind code, a detection function that calls `addLvl`, entries in `ksty`, `kcesty`, `kwid`, `kshow`, `kfill` and `lbltxt`, and a keep limit in `addLvl`.
-- A new by-timeframe candidate: extend `mfSecs`, `mfTfs`, `mfNames`, `mfSel`, `mfLastT`, `mfcol`, the loop bound and `wcur`, and add its inputs.
+- A new by-timeframe candidate: extend `mfSecs`, `mfTfs`, `mfNames`, `mfSel`, `mfLastT`, `mfcol`, the loop bound, `tfNew`, `tfClose` and `wcur`, shift the hardwired `tfi` and index numbers in `rank`, `wkEnabled` and `processTf` (`mfEnabled(tfi + 4)`: D is index 4), and add its inputs (ports: series, `MfSeries` / `MF_AGG`, colors).
 - A new mitigation rule: add an option to `mitig`, a code in `mmode`, and a branch in `runMit`.
 
 ## ULW CE (kind 4)

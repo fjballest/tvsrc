@@ -1,13 +1,13 @@
 // ICTcotas - NinjaTrader 8 indicator
 //
 // Daily, weekly and monthly Fair Value Gaps (FVG / IFVG), Volume Imbalances (VI) and wick CE
-// levels, plus FVG boxes (and optional 1H / 4H wick CE lines) of 15m / 1H / 4H / D / W / M candles.
+// levels, plus FVG boxes (and optional 1H / 4H wick CE lines) of 5m / 15m / 1H / 4H / D / W / M candles.
 // Each FVG / VI is drawn with high, low and CE (midpoint). Wicks are grouped (consecutive candles
 // with a qualifying wick on the same side) and the CE of the longest wick of the group is drawn.
 // FVGs closed through become IFVGs. Mitigated levels are removed.
 //
 // Port of the TradingView Pine Script v6 indicator ICTcotas.txt by franjballest
-// (source md5 51f2648faf6647a7cb4aee38e232989a). Mozilla Public License 2.0.
+// (source md5 45029bc9a7e92ed1e6e3bc790aeb5285). Mozilla Public License 2.0.
 //
 // Install:
 //   1. Copy this file to  Documents\NinjaTrader 8\bin\Custom\Indicators\ICTcotas.cs
@@ -17,7 +17,7 @@
 //   NinjaTrader regenerates and appends it automatically on compile.
 //
 // Differences from the Pine version that could not be avoided:
-//   - All six higher timeframe series (D, W, M, 15m, 60m, 240m) are always loaded, because
+//   - All seven higher timeframe series (D, W, M, 15m, 60m, 240m, 5m) are always loaded, because
 //     AddDataSeries cannot depend on inputs; the inputs only gate the logic. The D / W / M series
 //     are loaded with a fixed bar count (600 / 160 / 60) so the first candle triples exist even on
 //     short intraday charts, like request.security history in Pine.
@@ -36,7 +36,7 @@
 //   - Objects are drawn on the last historical bar and on realtime bars (like barstate.islast),
 //     with the right edge 'offset' bars in the future. The by-timeframe CE box is drawn as a line.
 //     Label sizes map to font sizes 8 / 10 / 12 / 16 / 20 pt. There is no 500-object limit.
-//   - Non time based charts (tick, volume, range...) count as lower than 15m. A month counts as
+//   - Non time based charts (tick, volume, range...) count as lower than 5m. A month counts as
 //     2628003 s as in Pine, so monthly levels are off on a 1-month chart.
 //   - The Daily Settings settlement option (daily candles with or without the settlement as close) is
 //     not ported: NinjaTrader daily bars come as the data provider builds them.
@@ -139,7 +139,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private const string GVi = "Volume Imbalances";
 		private const string GWk = "Wick CE";
 		private const string GTs = "Turtle soup / continuation";
-		private const string GMf = "FVGs and wick CE by timeframe (15m / 1H / 4H / D / W / M)";
+		private const string GMf = "FVGs and wick CE by timeframe (5m / 15m / 1H / 4H / D / W / M)";
 
 		// series indexes (order of AddDataSeries in State.Configure)
 		private const int SerDay = 1;
@@ -148,18 +148,20 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private const int Ser15 = 4;
 		private const int Ser60 = 5;
 		private const int Ser240 = 6;
-		private const int SerCount = 7;
+		private const int Ser5 = 7;
+		private const int SerCount = 8;
 
-		// by-timeframe candidates: 15m, 1H, 4H, D, W, M (kind 3 levels use tfi = 3 + index)
-		private static readonly int[] MfSecs = { 900, 3600, 14400, 86400, 604800, 2628003 };
-		private static readonly string[] MfNames = { "15m", "1H", "4H", "D", "W", "M" };
-		private static readonly int[] MfSeries = { Ser15, Ser60, Ser240, SerDay, SerWeek, SerMonth };
+		// by-timeframe candidates: 5m, 15m, 1H, 4H, D, W, M (kind 3 levels use tfi = 3 + index)
+		private const int MfCount = 7;
+		private static readonly int[] MfSecs = { 300, 900, 3600, 14400, 86400, 604800, 2628003 };
+		private static readonly string[] MfNames = { "5m", "15m", "1H", "4H", "D", "W", "M" };
+		private static readonly int[] MfSeries = { Ser5, Ser15, Ser60, Ser240, SerDay, SerWeek, SerMonth };
 
 		private class Lvl
 		{
 			public int Id;
 			public int Kind;      // 0 FVG / IFVG, 1 volume imbalance, 2 wick, 3 FVG by timeframe, 4 ULW CE
-			public int Tfi;       // 0 daily, 1 weekly, 2 monthly, 3..7 by-timeframe 15m..W
+			public int Tfi;       // 0 daily, 1 weekly, 2 monthly, 3..9 by-timeframe 5m..M
 			public int Dir;       // 1 bullish / support, -1 bearish / resistance
 			public double Hi;
 			public double Lo;
@@ -193,6 +195,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			0.2, 0.2, 0.2, 0.2, 0.2, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3,
 			0.1, 0.1, 0.1, 0.1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7 };
 		private double sizeK = 1.0;
+		private double tinyMax = 0.0;      // tiny FVG max size, scaled
 
 		private double NqScaleK()
 		{
@@ -230,6 +233,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private Brush[] bearB;
 		private SimpleFont lblFont;
 		private SimpleFont mfFont;
+		private SimpleFont lblFontB;     // always bold: labels of tiny FVGs
+		private SimpleFont mfFontB;
 
 		#endregion
 
@@ -289,6 +294,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				DrawFvg = true;
 				FvgKeep = 8;
 				FvgMinSize = 0.0;
+				FvgTinyMax = 8.0;
 				FvgStyle = DashStyleHelper.Solid;
 				FvgWidth = 1;
 				FvgCEStyle = DashStyleHelper.Dot;
@@ -331,6 +337,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				// FVGs and wick CE by timeframe
 				DrawMf = true;
 				MfNext = 0;
+				Mf5 = false;
 				Mf15 = false;
 				Mf1H = true;
 				Mf4H = true;
@@ -339,6 +346,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 				MfM = false;
 				MfKeep = 6;
 				MfMinSize = 0.0;
+				Mf5Bull = MakeBrush(0x00, 0xBC, 0xD4);   // aqua
+				Mf5Bear = MakeBrush(0xE9, 0x1E, 0x63);   // pink
 				Mf15Bull = MakeBrush(0x00, 0xE6, 0x76);  // lime
 				Mf15Bear = MakeBrush(0x88, 0x0E, 0x4F);  // maroon
 				Mf1HBull = MakeBrush(0x4C, 0xAF, 0x50);  // green
@@ -392,6 +401,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				AddDataSeries(BarsPeriodType.Minute, 15);   // 4
 				AddDataSeries(BarsPeriodType.Minute, 60);   // 5
 				AddDataSeries(BarsPeriodType.Minute, 240);  // 6
+				AddDataSeries(BarsPeriodType.Minute, 5);    // 7
 			}
 			else if (State == State.DataLoaded)
 			{
@@ -415,40 +425,44 @@ namespace NinjaTrader.NinjaScript.Indicators
 					: Mitigation == ICTcotasMitigation.FullyFilledWick ? 2
 					: Mitigation == ICTcotasMitigation.FullyFilledClose ? 3 : 0;
 
-				bool[] sel = { Mf15, Mf1H, Mf4H, MfD, MfW, MfM };
-				mfOn = new bool[6];
-				wkOn = new bool[6];
-				for (int i = 0; i < 6; i++)
+				tinyMax = FvgTinyMax * sizeK;
+				bool[] sel = { Mf5, Mf15, Mf1H, Mf4H, MfD, MfW, MfM };
+				mfOn = new bool[MfCount];
+				wkOn = new bool[MfCount];
+				for (int i = 0; i < MfCount; i++)
 				{
 					int s = MfSecs[i];
 					bool on = DrawMf && MfOk(s) && sel[i];
-					if (DrawMf && s > tfsecs && MfNext > 0)
+					if (DrawMf && MfNext > 0 && MfNextOk(i))
 					{
 						int rank = 0;
 						for (int j = 0; j < i; j++)
-							if (MfSecs[j] > tfsecs)
+							if (MfNextOk(j))
 								rank++;
 						if (rank < MfNext)
 							on = true;
 					}
 					mfOn[i] = on;
-					wkOn[i] = DrawWick && MfOk(s) && ((i == 1 && Wick1H) || (i == 2 && Wick4H));
+					wkOn[i] = DrawWick && MfOk(s) && ((i == 2 && Wick1H) || (i == 3 && Wick4H));
 				}
 
-				bullB = new Brush[9];
-				bearB = new Brush[9];
+				bullB = new Brush[3 + MfCount];
+				bearB = new Brush[3 + MfCount];
 				bullB[0] = Frz(DailyBull);   bearB[0] = Frz(DailyBear);
 				bullB[1] = Frz(WeeklyBull);  bearB[1] = Frz(WeeklyBear);
 				bullB[2] = Frz(MonthlyBull); bearB[2] = Frz(MonthlyBear);
-				bullB[3] = Frz(Mf15Bull);    bearB[3] = Frz(Mf15Bear);
-				bullB[4] = Frz(Mf1HBull);    bearB[4] = Frz(Mf1HBear);
-				bullB[5] = Frz(Mf4HBull);    bearB[5] = Frz(Mf4HBear);
-				bullB[6] = Frz(MfDBull);     bearB[6] = Frz(MfDBear);
-				bullB[7] = Frz(MfWBull);     bearB[7] = Frz(MfWBear);
-				bullB[8] = Frz(MfMBull);     bearB[8] = Frz(MfMBear);
+				bullB[3] = Frz(Mf5Bull);     bearB[3] = Frz(Mf5Bear);
+				bullB[4] = Frz(Mf15Bull);    bearB[4] = Frz(Mf15Bear);
+				bullB[5] = Frz(Mf1HBull);    bearB[5] = Frz(Mf1HBear);
+				bullB[6] = Frz(Mf4HBull);    bearB[6] = Frz(Mf4HBear);
+				bullB[7] = Frz(MfDBull);     bearB[7] = Frz(MfDBear);
+				bullB[8] = Frz(MfWBull);     bearB[8] = Frz(MfWBear);
+				bullB[9] = Frz(MfMBull);     bearB[9] = Frz(MfMBear);
 
 				lblFont = new SimpleFont("Arial", FontSize(LabelSize)) { Bold = LabelBold };
 				mfFont = new SimpleFont("Arial", FontSize(MfLabelSize)) { Bold = LabelBold };
+				lblFontB = new SimpleFont("Arial", FontSize(LabelSize)) { Bold = true };
+				mfFontB = new SimpleFont("Arial", FontSize(MfLabelSize)) { Bold = true };
 			}
 		}
 
@@ -536,7 +550,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			if (k == SerMonth && monOk)
 				ProcessTf(2, k, off);
 
-			for (int i = 0; i < 6; i++)
+			for (int i = 0; i < MfCount; i++)
 			{
 				if (MfSeries[i] != k)
 					continue;
@@ -555,7 +569,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				CloseTf(1, c);
 			if (k == SerMonth && monOk)
 				CloseTf(2, c);
-			for (int i = 0; i < 6; i++)
+			for (int i = 0; i < MfCount; i++)
 				if (MfSeries[i] == k && (mfOn[i] || wkOn[i]))
 					CloseTf(3 + i, c);
 			dirty = true;
@@ -600,6 +614,13 @@ namespace NinjaTrader.NinjaScript.Indicators
 		{
 			return s > tfsecs;
 		}
+		// timeframe i counts for "Plus the next higher": above the chart, and 5m only on charts up to 2m
+		// (3m and 4m charts go on to 15m)
+		private bool MfNextOk(int i)
+		{
+			return MfOk(MfSecs[i]) && (i != 0 || tfsecs <= 120);
+		}
+
 
 		private static int PeriodSeconds(BarsPeriod bp)
 		{
@@ -665,12 +686,18 @@ namespace NinjaTrader.NinjaScript.Indicators
 			return (int)Math.Floor(Math.Min(100.0, t + (100 - t) * AttE(rank) * 0.2));
 		}
 
-		// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 15m / 1H minor;
-		// volume imbalances and wick levels one rank lower than FVGs
-		private static int Rank(Lvl l)
+		// tiny FVG / IFVG (also by timeframe): smaller than the tiny max size
+		private bool Tiny(Lvl l)
 		{
-			int b = l.Tfi == 1 || l.Tfi == 2 || l.Tfi == 7 || l.Tfi == 8 ? 0 : l.Tfi == 0 || l.Tfi == 5 || l.Tfi == 6 ? 1 : 2;
-			return Math.Min(2, b + (l.Kind == 0 || l.Kind == 3 ? 0 : 1));
+			return (l.Kind == 0 || l.Kind == 3) && tinyMax > 0 && l.Hi - l.Lo < tinyMax;
+		}
+
+		// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 5m / 15m / 1H minor;
+		// volume imbalances and wick levels one rank lower than FVGs, tiny FVGs one rank higher
+		private int Rank(Lvl l)
+		{
+			int b = l.Tfi == 1 || l.Tfi == 2 || l.Tfi == 8 || l.Tfi == 9 ? 0 : l.Tfi == 0 || l.Tfi == 6 || l.Tfi == 7 ? 1 : 2;
+			return Math.Max(0, Math.Min(2, b + (l.Kind == 0 || l.Kind == 3 ? 0 : 1)) - (Tiny(l) ? 1 : 0));
 		}
 
 		private DashStyleHelper KSty(int k)
@@ -931,7 +958,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			double botC = Math.Min(o1, c1);
 
 			// no FVG / IFVG lines for D, W or M when the same timeframe is drawn as boxes (redundant)
-			if (DrawFvg && !mfOn[tfi + 3])
+			if (DrawFvg && !mfOn[tfi + 4])
 				AddFvgs(0, tfi, FvgMinSize * sizeK, k, off);
 			if (DrawVi)
 			{
@@ -1097,7 +1124,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				for (int k = i; k < j; k++)
 					if (k != best)
 						txt += " / " + es[k].Txt;
-				DrawLabel(Tag(b.L, LblParts[b.Part]), eba, b.Y, txt, b.C, lblFont, TextAlignment.Left);
+				DrawLabel(Tag(b.L, LblParts[b.Part]), eba, b.Y, txt, b.C, Tiny(b.L) ? lblFontB : lblFont, TextAlignment.Left);
 				shown.Add(b.L.Id + "_" + b.Part);
 				i = j;
 			}
@@ -1215,7 +1242,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				// TF with an "i" for an IFVG: "1Hi"
 				string tfn = MfLabelShowTf ? MfNames[l.Tfi - 3] + (l.Inv ? "i" : "") + "\n" : "";
 				string txt = tfn + (l.Dir == 1 ? "\u2191" : "\u2193");
-				DrawLabel(Tag(l, "lbl"), (x0 + x1) / 2, y, txt, cm, mfFont, TextAlignment.Center);
+				DrawLabel(Tag(l, "lbl"), (x0 + x1) / 2, y, txt, cm, Tiny(l) ? mfFontB : mfFont, TextAlignment.Center);
 			}
 		}
 
@@ -1258,7 +1285,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				string ty = (MfLabelShowType ? (l.Inv ? IfvgText : FvgText) : "") + sg;
 				string tfn = MfLabelShowTf ? MfNames[l.Tfi - 3] : "";
 				string txt = tfn + (tfn != "" && ty != "" ? " " : "") + ty;
-				DrawLabel(Tag(l, "lbl"), lx, y, txt, c, mfFont, al);
+				DrawLabel(Tag(l, "lbl"), lx, y, txt, c, Tiny(l) ? mfFontB : mfFont, al);
 			}
 		}
 
@@ -1409,7 +1436,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[Range(0, 4)]
-		[Display(Name = "Attenuation", Description = "Dims the drawings, 0: as configured, 4: the most dimmed (2 by default). Levels have three ranks: important (weekly and monthly), normal (daily and 4H) and minor (15m and 1H). Volume imbalances, wick CEs and ULW CEs are one rank lower than FVGs of the same timeframe. Each level dims minor drawings the most and important ones the least; widths go down by 1 when dimmed enough.", GroupName = GGen, Order = 6)]
+		[Display(Name = "Attenuation", Description = "Dims the drawings, 0: as configured, 4: the most dimmed (2 by default). Levels have three ranks: important (weekly and monthly), normal (daily and 4H) and minor (5m, 15m and 1H). Volume imbalances, wick CEs and ULW CEs are one rank lower than FVGs of the same timeframe; tiny FVGs (see FVG tiny max size) one rank higher. Each level dims minor drawings the most and important ones the least; widths go down by 1 when dimmed enough.", GroupName = GGen, Order = 6)]
 		public int Attenuation { get; set; }
 
 		[NinjaScriptProperty]
@@ -1561,57 +1588,62 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public double FvgMinSize { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG hi/lo style", GroupName = GFvg, Order = 4)]
+		[Range(0.0, double.MaxValue)]
+		[Display(Name = "FVG tiny max size", Description = "FVGs and IFVGs (also those by timeframe) smaller than this many points are tiny: they are dimmed one rank less (see Attenuation) and their labels are always bold. 0: off", GroupName = GFvg, Order = 4)]
+		public double FvgTinyMax { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "FVG hi/lo style", GroupName = GFvg, Order = 5)]
 		public DashStyleHelper FvgStyle { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 3)]
-		[Display(Name = "FVG width", GroupName = GFvg, Order = 5)]
+		[Display(Name = "FVG width", GroupName = GFvg, Order = 6)]
 		public int FvgWidth { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG CE style", GroupName = GFvg, Order = 6)]
+		[Display(Name = "FVG CE style", GroupName = GFvg, Order = 7)]
 		public DashStyleHelper FvgCEStyle { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG show: hi", GroupName = GFvg, Order = 7)]
+		[Display(Name = "FVG show: hi", GroupName = GFvg, Order = 8)]
 		public bool FvgShowHigh { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG show: lo", GroupName = GFvg, Order = 8)]
+		[Display(Name = "FVG show: lo", GroupName = GFvg, Order = 9)]
 		public bool FvgShowLow { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG show: CE", GroupName = GFvg, Order = 9)]
+		[Display(Name = "FVG show: CE", GroupName = GFvg, Order = 10)]
 		public bool FvgShowCE { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG do not fill rectangles", Description = "When checked no rectangle is drawn, only the hi / lo / CE lines", GroupName = GFvg, Order = 10)]
+		[Display(Name = "FVG do not fill rectangles", Description = "When checked no rectangle is drawn, only the hi / lo / CE lines", GroupName = GFvg, Order = 11)]
 		public bool FvgNoFill { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(0, 100)]
-		[Display(Name = "FVG transp", GroupName = GFvg, Order = 11)]
+		[Display(Name = "FVG transp", GroupName = GFvg, Order = 12)]
 		public int FvgTransparency { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG label", GroupName = GFvg, Order = 12)]
+		[Display(Name = "FVG label", GroupName = GFvg, Order = 13)]
 		public string FvgText { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "FVG becomes IFVG on a close through it", Description = "A candle of the FVG's own timeframe closing beyond its far edge inverts it into an IFVG with the opposite direction. While enabled, FVGs are not removed by the general mitigation rule; IFVGs are.", GroupName = GFvg, Order = 13)]
+		[Display(Name = "FVG becomes IFVG on a close through it", Description = "A candle of the FVG's own timeframe closing beyond its far edge inverts it into an IFVG with the opposite direction. While enabled, FVGs are not removed by the general mitigation rule; IFVGs are.", GroupName = GFvg, Order = 14)]
 		public bool DoIfvg { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "IFVG label", GroupName = GFvg, Order = 14)]
+		[Display(Name = "IFVG label", GroupName = GFvg, Order = 15)]
 		public string IfvgText { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Overlapping FVGs", Description = "MostRecent keeps only the newest one. Enclosing keeps the one that includes the others (if none includes all of them, the newest wins). KeepAll draws everything.", GroupName = GFvg, Order = 15)]
+		[Display(Name = "Overlapping FVGs", Description = "MostRecent keeps only the newest one. Enclosing keeps the one that includes the others (if none includes all of them, the newest wins). KeepAll draws everything.", GroupName = GFvg, Order = 16)]
 		public ICTcotasOverlap FvgOverlap { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Extend FVG range to include VIs with candle 2", Description = "When the body of candle 1 or candle 3 does not overlap the body of the middle candle, that area is included in the FVG range. The VIs are still drawn on their own.", GroupName = GFvg, Order = 16)]
+		[Display(Name = "Extend FVG range to include VIs with candle 2", Description = "When the body of candle 1 or candle 3 does not overlap the body of the middle candle, that area is included in the FVG range. The VIs are still drawn on their own.", GroupName = GFvg, Order = 17)]
 		public bool FvgExtendVI { get; set; }
 
 		// ---------------------------------------------------------------- Volume Imbalances
@@ -1713,47 +1745,75 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public bool DrawMf { get; set; }
 
 		[NinjaScriptProperty]
-		[Range(0, 6)]
-		[Display(Name = "Plus the next higher", Description = "Also draw the FVGs of this many of the listed timeframes that are above the chart timeframe, starting with the nearest one. 0 = only the ticked ones.", GroupName = GMf, Order = 2)]
+		[Range(0, 7)]
+		[Display(Name = "Plus the next higher", Description = "Also draw the FVGs of this many of the listed timeframes that are above the chart timeframe, starting with the nearest one (5m only on 1m and 2m charts: 3m and 4m ones start with 15m). 0 = only the ticked ones.", GroupName = GMf, Order = 2)]
 		public int MfNext { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "15m", GroupName = GMf, Order = 3)]
+		[Display(Name = "5m", GroupName = GMf, Order = 3)]
+		public bool Mf5 { get; set; }
+
+		[NinjaScriptProperty]
+		[Display(Name = "15m", GroupName = GMf, Order = 4)]
 		public bool Mf15 { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "1H", GroupName = GMf, Order = 4)]
+		[Display(Name = "1H", GroupName = GMf, Order = 5)]
 		public bool Mf1H { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "4H", GroupName = GMf, Order = 5)]
+		[Display(Name = "4H", GroupName = GMf, Order = 6)]
 		public bool Mf4H { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "D", GroupName = GMf, Order = 6)]
+		[Display(Name = "D", GroupName = GMf, Order = 7)]
 		public bool MfD { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "W", GroupName = GMf, Order = 7)]
+		[Display(Name = "W", GroupName = GMf, Order = 8)]
 		public bool MfW { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "M", GroupName = GMf, Order = 8)]
+		[Display(Name = "M", GroupName = GMf, Order = 9)]
 		public bool MfM { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 20)]
-		[Display(Name = "Keep per timeframe", GroupName = GMf, Order = 9)]
+		[Display(Name = "Keep per timeframe", GroupName = GMf, Order = 10)]
 		public int MfKeep { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(0.0, double.MaxValue)]
-		[Display(Name = "Min size", Description = "Min gap size in price points", GroupName = GMf, Order = 10)]
+		[Display(Name = "Min size", Description = "Min gap size in price points", GroupName = GMf, Order = 11)]
 		public double MfMinSize { get; set; }
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "15m: bull", GroupName = GMf, Order = 11)]
+		[Display(Name = "5m: bull", GroupName = GMf, Order = 12)]
+		public Brush Mf5Bull { get; set; }
+
+		[Browsable(false)]
+		public string Mf5BullSerializable
+		{
+			get { return Serialize.BrushToString(Mf5Bull); }
+			set { Mf5Bull = Serialize.StringToBrush(value); }
+		}
+
+		[NinjaScriptProperty]
+		[XmlIgnore]
+		[Display(Name = "5m: bear", GroupName = GMf, Order = 13)]
+		public Brush Mf5Bear { get; set; }
+
+		[Browsable(false)]
+		public string Mf5BearSerializable
+		{
+			get { return Serialize.BrushToString(Mf5Bear); }
+			set { Mf5Bear = Serialize.StringToBrush(value); }
+		}
+
+		[NinjaScriptProperty]
+		[XmlIgnore]
+		[Display(Name = "15m: bull", GroupName = GMf, Order = 14)]
 		public Brush Mf15Bull { get; set; }
 
 		[Browsable(false)]
@@ -1765,7 +1825,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "15m: bear", GroupName = GMf, Order = 12)]
+		[Display(Name = "15m: bear", GroupName = GMf, Order = 15)]
 		public Brush Mf15Bear { get; set; }
 
 		[Browsable(false)]
@@ -1777,7 +1837,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "1H: bull", GroupName = GMf, Order = 13)]
+		[Display(Name = "1H: bull", GroupName = GMf, Order = 16)]
 		public Brush Mf1HBull { get; set; }
 
 		[Browsable(false)]
@@ -1789,7 +1849,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "1H: bear", GroupName = GMf, Order = 14)]
+		[Display(Name = "1H: bear", GroupName = GMf, Order = 17)]
 		public Brush Mf1HBear { get; set; }
 
 		[Browsable(false)]
@@ -1801,7 +1861,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "4H: bull", GroupName = GMf, Order = 15)]
+		[Display(Name = "4H: bull", GroupName = GMf, Order = 18)]
 		public Brush Mf4HBull { get; set; }
 
 		[Browsable(false)]
@@ -1813,7 +1873,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "4H: bear", GroupName = GMf, Order = 16)]
+		[Display(Name = "4H: bear", GroupName = GMf, Order = 19)]
 		public Brush Mf4HBear { get; set; }
 
 		[Browsable(false)]
@@ -1825,7 +1885,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "D: bull", GroupName = GMf, Order = 17)]
+		[Display(Name = "D: bull", GroupName = GMf, Order = 20)]
 		public Brush MfDBull { get; set; }
 
 		[Browsable(false)]
@@ -1837,7 +1897,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "D: bear", GroupName = GMf, Order = 18)]
+		[Display(Name = "D: bear", GroupName = GMf, Order = 21)]
 		public Brush MfDBear { get; set; }
 
 		[Browsable(false)]
@@ -1849,7 +1909,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "W: bull", GroupName = GMf, Order = 19)]
+		[Display(Name = "W: bull", GroupName = GMf, Order = 22)]
 		public Brush MfWBull { get; set; }
 
 		[Browsable(false)]
@@ -1861,7 +1921,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "W: bear", GroupName = GMf, Order = 20)]
+		[Display(Name = "W: bear", GroupName = GMf, Order = 23)]
 		public Brush MfWBear { get; set; }
 
 		[Browsable(false)]
@@ -1873,7 +1933,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "M: bull", GroupName = GMf, Order = 21)]
+		[Display(Name = "M: bull", GroupName = GMf, Order = 24)]
 		public Brush MfMBull { get; set; }
 
 		[Browsable(false)]
@@ -1885,7 +1945,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "M: bear", GroupName = GMf, Order = 22)]
+		[Display(Name = "M: bear", GroupName = GMf, Order = 25)]
 		public Brush MfMBear { get; set; }
 
 		[Browsable(false)]
@@ -1896,96 +1956,96 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
-		[Display(Name = "Outline style", GroupName = GMf, Order = 23)]
+		[Display(Name = "Outline style", GroupName = GMf, Order = 26)]
 		public DashStyleHelper MfStyle { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 3)]
-		[Display(Name = "Outline width", GroupName = GMf, Order = 24)]
+		[Display(Name = "Outline width", GroupName = GMf, Order = 27)]
 		public int MfWidth { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Fill", Description = "Never: boxes drawn as outlines only. AtMargin: filled only when drawn in the right margin. Always: filled over the candles too.", GroupName = GMf, Order = 25)]
+		[Display(Name = "Fill", Description = "Never: boxes drawn as outlines only. AtMargin: filled only when drawn in the right margin. Always: filled over the candles too.", GroupName = GMf, Order = 28)]
 		public ICTcotasFill MfFill { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(0, 100)]
-		[Display(Name = "Transp", GroupName = GMf, Order = 26)]
+		[Display(Name = "Transp", GroupName = GMf, Order = 29)]
 		public int MfTransparency { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Formation marker", Description = "Vertical segment inside the FVG box at the close of its last candle, the moment the FVG formed", GroupName = GMf, Order = 27)]
+		[Display(Name = "Formation marker", Description = "Vertical segment inside the FVG box at the close of its last candle, the moment the FVG formed", GroupName = GMf, Order = 30)]
 		public bool MfShowFormation { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "CE box", Description = "A zero height box (a line) at the CE (midpoint) of the FVG", GroupName = GMf, Order = 28)]
+		[Display(Name = "CE box", Description = "A zero height box (a line) at the CE (midpoint) of the FVG", GroupName = GMf, Order = 31)]
 		public bool MfShowCE { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "CE outline", GroupName = GMf, Order = 29)]
+		[Display(Name = "CE outline", GroupName = GMf, Order = 32)]
 		public DashStyleHelper MfCEStyle { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Labels", GroupName = GMf, Order = 30)]
+		[Display(Name = "Labels", GroupName = GMf, Order = 33)]
 		public bool MfLabels { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label: show TF", GroupName = GMf, Order = 31)]
+		[Display(Name = "Label: show TF", GroupName = GMf, Order = 34)]
 		public bool MfLabelShowTf { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label: FVG / IFVG", GroupName = GMf, Order = 32)]
+		[Display(Name = "Label: FVG / IFVG", GroupName = GMf, Order = 35)]
 		public bool MfLabelShowType { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label: direction (+/-)", Description = "Choose which parts the label shows: the timeframe, the FVG / IFVG name and the direction", GroupName = GMf, Order = 33)]
+		[Display(Name = "Label: direction (+/-)", Description = "Choose which parts the label shows: the timeframe, the FVG / IFVG name and the direction", GroupName = GMf, Order = 36)]
 		public bool MfLabelShowDir { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label size", GroupName = GMf, Order = 34)]
+		[Display(Name = "Label size", GroupName = GMf, Order = 37)]
 		public ICTcotasLabelSize MfLabelSize { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label position", GroupName = GMf, Order = 35)]
+		[Display(Name = "Label position", GroupName = GMf, Order = 38)]
 		public ICTcotasLabelPosition MfLabelPos { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Label at", Description = "Price level the label is attached to", GroupName = GMf, Order = 36)]
+		[Display(Name = "Label at", Description = "Price level the label is attached to", GroupName = GMf, Order = 39)]
 		public ICTcotasLabelAnchor MfLabelAnchor { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Wick CE: 1H", Description = "Also compute the wick CE levels (needs Draw wick CE on) on 1H candles. Only used when the chart timeframe is lower than 1H.", GroupName = GMf, Order = 37)]
+		[Display(Name = "Wick CE: 1H", Description = "Also compute the wick CE levels (needs Draw wick CE on) on 1H candles. Only used when the chart timeframe is lower than 1H.", GroupName = GMf, Order = 40)]
 		public bool Wick1H { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Wick CE: 4H", Description = "Also compute the wick CE levels (needs Draw wick CE on) on 4H candles. Only used when the chart timeframe is lower than 4H.", GroupName = GMf, Order = 38)]
+		[Display(Name = "Wick CE: 4H", Description = "Also compute the wick CE levels (needs Draw wick CE on) on 4H candles. Only used when the chart timeframe is lower than 4H.", GroupName = GMf, Order = 41)]
 		public bool Wick4H { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Draw in the right margin", Description = "Instead of over the candles, each FVG / IFVG is drawn as a box in the right margin, one column per timeframe (from the lowest), labeled with the timeframe and, on the next line, an up (bullish) or down (bearish) arrow.", GroupName = GMf, Order = 39)]
+		[Display(Name = "Draw in the right margin", Description = "Instead of over the candles, each FVG / IFVG is drawn as a box in the right margin, one column per timeframe (from the lowest), labeled with the timeframe and, on the next line, an up (bullish) or down (bearish) arrow.", GroupName = GMf, Order = 42)]
 		public bool MfMargin { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(0, 200)]
-		[Display(Name = "Margin: offset", Description = "Bars between the last bar and the first column", GroupName = GMf, Order = 40)]
+		[Display(Name = "Margin: offset", Description = "Bars between the last bar and the first column", GroupName = GMf, Order = 43)]
 		public int MfMarginOffset { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 50)]
-		[Display(Name = "Margin: width", Description = "Bars per box (and per column)", GroupName = GMf, Order = 41)]
+		[Display(Name = "Margin: width", Description = "Bars per box (and per column)", GroupName = GMf, Order = 44)]
 		public int MfMarginWidth { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Margin: extend levels", Description = "Lines from the high, low and CE (with CE box on) of each FVG back to the point chosen in Extend: mode", GroupName = GMf, Order = 42)]
+		[Display(Name = "Margin: extend levels", Description = "Lines from the high, low and CE (with CE box on) of each FVG back to the point chosen in Extend: mode", GroupName = GMf, Order = 45)]
 		public bool MfExtend { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Extend: mode", Description = "For: the number of candles below, before the last one. ToStart: the start of the FVG. ToCreation: the end of its third candle, when the FVG was formed (so the third candle's own prices are not taken as reactions to the FVG).", GroupName = GMf, Order = 43)]
+		[Display(Name = "Extend: mode", Description = "For: the number of candles below, before the last one. ToStart: the start of the FVG. ToCreation: the end of its third candle, when the FVG was formed (so the third candle's own prices are not taken as reactions to the FVG).", GroupName = GMf, Order = 46)]
 		public ICTcotasExtendTo MfExtendTo { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 500)]
-		[Display(Name = "Extend: candles", GroupName = GMf, Order = 44)]
+		[Display(Name = "Extend: candles", GroupName = GMf, Order = 47)]
 		public int MfExtendBars { get; set; }
 
 		// ---------------------------------------------------------------- Turtle soup / continuation

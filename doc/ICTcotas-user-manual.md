@@ -182,7 +182,7 @@ The 1H and 4H wick CE options in the last settings section (on by default) add t
 
 When a daily, weekly or monthly candle has both a qualifying upper wick and a qualifying lower wick (each at least **min wick %** of its range), a third line is drawn for that candle, labelled `ULW CE` (for example `D ULW CE`): the midpoint between the CE of its upper wick and the CE of its lower wick. It uses the wick line style and width, and the bull color when the candle closed above the line, the bear color otherwise. It is not drawn for 1H / 4H wicks. It needs **Draw wick CE** on and is controlled by **ULW CE** in the Wick CE settings. It counts against the same **keep** limit as the wick levels (a separate count per timeframe), and follows the general mitigation rule: as a single price, it is removed when price reaches it (CE touched or Fully filled by wick) or when a candle of its timeframe closes beyond it (Fully filled, close).
 
-## 7. FVGs by timeframe (15m / 1H / 4H / D / W)
+## 7. FVGs by timeframe (5m / 15m / 1H / 4H / D / W)
 
 ### What you see
 
@@ -200,7 +200,7 @@ Inversion, the overlap rule and the VI extension work exactly as in section 4; t
 A timeframe is drawn when **Draw FVGs of selected timeframes** is on and either:
 
 - it is ticked and is higher than the chart timeframe; or
-- **plus the next higher** is above 0 and it is one of that many listed timeframes strictly above the chart timeframe, counting from the nearest.
+- **plus the next higher** is above 0 and it is one of that many listed timeframes strictly above the chart timeframe, counting from the nearest. 5m counts here only on 1m and 2m charts: on 3m and 4m charts the next higher is 15m (5m is still drawn there when ticked).
 
 Ticked timeframes equal to or below the chart timeframe are ignored, so a D box is never drawn on a 1D chart. Example: on a 5m chart with nothing ticked and **plus the next higher** set to 2, the 15m and 1H FVGs are drawn; on a 1H chart the same setting draws 4H and D. This lets one setting follow you across chart timeframes.
 
@@ -263,7 +263,9 @@ Attenuation ranks (a first version, to be tuned):
 | ------- | -------------- |
 | important | weekly and monthly FVGs and IFVGs (lines and boxes) |
 | normal | daily and 4H FVGs and IFVGs; weekly and monthly VIs, wick CEs and ULW CEs |
-| minor | 15m and 1H FVG boxes; daily VIs, wick CEs and ULW CEs; 1H and 4H wick CEs |
+| minor | 5m, 15m and 1H FVG boxes; daily VIs, wick CEs and ULW CEs; 1H and 4H wick CEs |
+
+A tiny FVG or IFVG (smaller than **tiny FVG max size**, 8 NQ points by default, in the Fair Value Gaps section) moves up one rank, so it is dimmed less than other FVGs of its timeframe, and its labels are always bold, also with **bold** off. Tiny gaps are precise levels: this makes them stand out. It applies to the D / W / M FVG lines and to the FVG boxes by timeframe; 0 turns it off.
 
 Each attenuation level makes minor drawings the most transparent and important ones the least (as in ICTlevels): lines, labels and fills fade, and widths go down by 1 when dimmed enough (never below 1). The fills of the daily, weekly and monthly FVG and VI rectangles follow their own steps: at attenuation 1 they fade like the lines, at 2 they fade faster, and at 3 and 4 they are not drawn, except for VIs that are narrow (at most 0.1 of the daily ATR) when there are at most three such VIs on the chart.
 
@@ -306,6 +308,7 @@ Fills use these colors with the transparency set in each section.
 | Draw FVGs | on | D/W/M FVGs on or off |
 | keep | 8 (1 to 20) | Maximum FVGs and IFVGs kept per timeframe, both directions together. When exceeded, the oldest stored one is removed |
 | min size | 0.0 | Minimum gap size in price points (before the VI extension). For NQ try 5 to 10 points to drop tiny gaps |
+| tiny FVG max size | 8.0 | FVGs and IFVGs (also the boxes by timeframe) smaller than this many points are tiny: dimmed one rank less and labeled in bold always (see Attenuation). 0: off |
 | hi/lo | solid | Style of the high and low lines: solid, dashed, dotted |
 | (blank) | 1 | Base width of the FVG lines: 1, 2 or 3 |
 | CE | dotted | Style of the CE line |
@@ -351,12 +354,13 @@ Fills use these colors with the transparency set in each section.
 | ULW CE | on | D / W / M candles with both wicks long: a level halfway between the two wick CEs (section 6) |
 | label | ULW | Name used for ULW CE levels |
 
-### FVGs and wick CE by timeframe (15m / 1H / 4H / D / W)
+### FVGs and wick CE by timeframe (5m / 15m / 1H / 4H / D / W / M)
 
 | Label | Default | What it does |
 | ------- | ----- | -------------- |
 | Draw FVGs of selected timeframes | on | Turns the box layer on or off |
-| plus the next higher | 0 (0 to 6) | Also draws this many of the listed timeframes above the chart timeframe, nearest first. 0 means only the ticked ones |
+| plus the next higher | 0 (0 to 7) | Also draws this many of the listed timeframes above the chart timeframe, nearest first (5m only on 1m and 2m charts). 0 means only the ticked ones |
+| 5m | off | 5-minute FVGs |
 | 15m | off | 15-minute FVGs |
 | 1H | on | 1-hour FVGs |
 | 4H | on | 4-hour FVGs |
@@ -365,6 +369,7 @@ Fills use these colors with the transparency set in each section.
 | M | off | Monthly FVGs as boxes |
 | keep per timeframe | 6 (1 to 20) | Maximum boxes (FVG and IFVG) kept per timeframe |
 | min size | 0.0 | Minimum gap size in price points |
+| 5m: bull / bear | aqua / pink | Colors of 5m boxes |
 | 15m: bull / bear | lime / maroon | Colors of 15m boxes |
 | 1H: bull / bear | green / red | Colors of 1H boxes and 1H wick CE lines |
 | 4H: bull / bear | teal / orange | Colors of 4H boxes and 4H wick CE lines |
@@ -380,7 +385,7 @@ Fills use these colors with the transparency set in each section.
 | CE outline | dotted | Style of the CE box |
 | Labels | on | Box labels on or off |
 | size | normal | Box label size |
-| show TF | on | Include the timeframe (15m, 1H, 4H, D, W, M) in the label |
+| show TF | on | Include the timeframe (5m, 15m, 1H, 4H, D, W, M) in the label |
 | FVG / IFVG | on | Include the FVG / IFVG name |
 | direction (+/-) | off | Include + or - |
 | position | Inside right | Right margin, Inside left, Inside right, Center, Left of box (section 7) |

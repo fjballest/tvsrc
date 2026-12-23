@@ -47,8 +47,9 @@ string mitig = input.string("Fully filled (wick)", "remove when",
      + "close of the level's own timeframe). FVGs follow the IFVG rule instead when it is enabled.")
 int attLvl = input.int(2, "Attenuation", minval = 0, maxval = 4, group = G_GEN,
      tooltip = "Dims the drawings, 0: as configured, 4: the most dimmed (2 by default). Levels have three ranks: "
-     + "important (weekly and monthly), normal (daily and 4H) and minor (15m and 1H). Volume imbalances, "
-     + "wick CEs and ULW CEs are one rank lower than FVGs of the same timeframe. Each level dims minor "
+     + "important (weekly and monthly), normal (daily and 4H) and minor (5m, 15m and 1H). Volume imbalances, "
+     + "wick CEs and ULW CEs are one rank lower than FVGs of the same timeframe; tiny FVGs (see Fair Value "
+     + "Gaps) one rank higher. Each level dims minor "
      + "drawings the most and important ones the least; widths go down by 1 when dimmed enough.")
 float badatr = input.float(6, "Ignore wicks longer than (daily ATRs)", minval = 0, step = 0.5, group = G_GEN,
      tooltip = "Bad data: a wick longer than this many daily ATRs (any timeframe, chart candles included) is taken "
@@ -113,6 +114,9 @@ int nfvg = input.int(8, "keep", minval = 1, maxval = 20, group = G_FVG, inline =
      tooltip = "Max FVGs (and IFVGs) kept per timeframe")
 float fvgminIn = input.float(0.0, "min size", minval = 0.0, group = G_FVG, inline = "f1",
      tooltip = "Min gap size in price points")
+float tinyIn = input.float(8.0, "tiny FVG max size", minval = 0.0, group = G_FVG, inline = "f1t",
+     tooltip = "FVGs and IFVGs (also those by timeframe) smaller than this many points are tiny: they are "
+     + "dimmed one rank less (see Attenuation) and their labels are always bold. 0: off")
 string fvgsty = getstyle(input.string("solid", "hi/lo", options = ["solid", "dashed", "dotted"],
      group = G_FVG, inline = "f2"))
 int fvgwid = input.int(1, "", options = [1, 2, 3], group = G_FVG, inline = "f2")
@@ -185,16 +189,18 @@ bool doulw = input.bool(true, "ULW CE", group = G_WK, inline = "w4",
      + "Follows the mitigation rule and the wick keep count.")
 string txtulw = input.string("ULW", "label", group = G_WK, inline = "w4")
 
-const string G_MF = "FVGs and wick CE by timeframe (15m / 1H / 4H / D / W / M)"
+const string G_MF = "FVGs and wick CE by timeframe (5m / 15m / 1H / 4H / D / W / M)"
 bool domf = input.bool(true, "Draw FVGs of selected timeframes", group = G_MF, inline = "m0",
      tooltip = "FVGs found on the timeframes ticked below, drawn with a "
      + "box, a CE box and a label. Only timeframes higher than "
      + "the chart timeframe are used, never the chart's own.")
-int mfnext = input.int(0, "plus the next higher", minval = 0, maxval = 6, group = G_MF,
+int mfnext = input.int(0, "plus the next higher", minval = 0, maxval = 7, group = G_MF,
      inline = "m0",
      tooltip = "Also draw the FVGs of this many of the listed "
      + "timeframes that are above the chart timeframe, starting "
-     + "with the nearest one. 0 = only the ticked ones.")
+     + "with the nearest one (5m only on 1m and 2m charts: 3m and 4m ones start with 15m). "
+     + "0 = only the ticked ones.")
+bool mf5 = input.bool(false, "5m", group = G_MF, inline = "m1")
 bool mf15 = input.bool(false, "15m", group = G_MF, inline = "m1")
 bool mf1h = input.bool(true, "1H", group = G_MF, inline = "m1")
 bool mf4h = input.bool(true, "4H", group = G_MF, inline = "m1")
@@ -204,6 +210,8 @@ bool mfm = input.bool(false, "M", group = G_MF, inline = "m1")
 int nmf = input.int(6, "keep per timeframe", minval = 1, maxval = 20, group = G_MF, inline = "m2")
 float mfminIn = input.float(0.0, "min size", minval = 0.0, group = G_MF, inline = "m2",
      tooltip = "Min gap size in price points")
+color mf5b = input.color(color.new(color.aqua, 0), "5m: bull", group = G_MF, inline = "mc0")
+color mf5s = input.color(color.new(#E91E63, 0), "bear", group = G_MF, inline = "mc0")
 color mf15b = input.color(color.new(color.lime, 0), "15m: bull", group = G_MF, inline = "mc1")
 color mf15s = input.color(color.new(color.maroon, 0), "bear", group = G_MF, inline = "mc1")
 color mf1hb = input.color(color.new(color.green, 0), "1H: bull", group = G_MF, inline = "mc2")
@@ -312,6 +320,7 @@ var float sizeK = nqscale ? nqScale() : 1.0
 float fvgmin = fvgminIn * sizeK
 float vimin = viminIn * sizeK
 float mfmin = mfminIn * sizeK
+float tinymax = tinyIn * sizeK
 
 // ============================================================ setup
 int tfsecs = timeframe.in_seconds()
@@ -340,7 +349,7 @@ float cL = clL(open, low, close)
 
 type Lvl
     int kind    // 0 FVG / IFVG, 1 volume imbalance, 2 wick, 3 FVG by timeframe, 4 ULW CE (both wicks of a candle)
-    int tfi     // 0 daily, 1 weekly, 2 monthly
+    int tfi     // 0 daily, 1 weekly, 2 monthly, 3.. by timeframe (3 + index in mfSecs)
     int dir     // 1 bullish / support, -1 bearish / resistance
     float hi
     float lo
@@ -379,42 +388,48 @@ type LblE
     int rk
 
 var array<LblE> lbls = array.new<LblE>()
-var array<Lvl> wcur = array.new<Lvl>(12, na)   // current wick group level: tf * 2 + side
+var array<Lvl> wcur = array.new<Lvl>(14, na)   // current wick group level: tf * 2 + side
 
 // timeframe list for the FVGs by timeframe (kind 3 levels use tfi = 3 + index)
-var array<int> mfSecs = array.from(900, 3600, 14400, 86400, 604800, 2628003)
-var array<string> mfTfs = array.from("15", "60", "240", "D", "W", "M")
-var array<string> mfNames = array.from("15m", "1H", "4H", "D", "W", "M")
-var array<bool> mfSel = array.from(mf15, mf1h, mf4h, mfd, mfw, mfm)
-var array<int> mfLastT = array.new<int>(6, na)
-// per level timeframe (tfi 0..8): a candle of it completed on this chart bar, and its close.
+// (index 0 5m, 1 15m, 2 1H, 3 4H, 4 D, 5 W, 6 M)
+var array<int> mfSecs = array.from(300, 900, 3600, 14400, 86400, 604800, 2628003)
+var array<string> mfTfs = array.from("5", "15", "60", "240", "D", "W", "M")
+var array<string> mfNames = array.from("5m", "15m", "1H", "4H", "D", "W", "M")
+var array<bool> mfSel = array.from(mf5, mf15, mf1h, mf4h, mfd, mfw, mfm)
+var array<int> mfLastT = array.new<int>(7, na)
+// per level timeframe (tfi 0..9): a candle of it completed on this chart bar, and its close.
 // An FVG inverts into an IFVG only on a close of its own timeframe, never on a chart close.
-array<bool> tfNew = array.new<bool>(9, false)
-var array<float> tfClose = array.new<float>(9, na)
+array<bool> tfNew = array.new<bool>(10, false)
+var array<float> tfClose = array.new<float>(10, na)
 
 // only timeframes above the chart are used, never the chart's own
 mfOk(int s) =>
     s > tfsecs
 
+// timeframe i counts for "plus the next higher": above the chart, and 5m only on charts up to 2m
+// (3m and 4m charts go on to 15m)
+mfNextOk(int i) =>
+    mfOk(mfSecs.get(i)) and (i != 0 or tfsecs <= 120)
+
 mfEnabled(int i) =>
-    int s = mfSecs.get(i)
-    bool on = domf and mfOk(s) and mfSel.get(i)
-    if domf and s > tfsecs and mfnext > 0
+    bool on = domf and mfOk(mfSecs.get(i)) and mfSel.get(i)
+    if domf and mfnext > 0 and mfNextOk(i)
         int rank = 0
-        for j = 0 to i - 1
-            if mfSecs.get(j) > tfsecs
-                rank += 1
+        if i > 0
+            for j = 0 to i - 1
+                if mfNextOk(j)
+                    rank += 1
         if rank < mfnext
             on := true
     on
 
 wkEnabled(int i) =>
     int s = mfSecs.get(i)
-    dowk and mfOk(s) and ((i == 1 and wk1h) or (i == 2 and wk4h))
+    dowk and mfOk(s) and ((i == 2 and wk1h) or (i == 3 and wk4h))
 
 mfcol(int i, int d) =>
-    i == 0 ? (d == 1 ? mf15b : mf15s) : i == 1 ? (d == 1 ? mf1hb : mf1hs) : i == 2
-         ? (d == 1 ? mf4hb : mf4hs) : i == 3 ? (d == 1 ? mfdb : mfds) : i == 4 ? (d == 1 ? mfwb : mfws)
+    i == 0 ? (d == 1 ? mf5b : mf5s) : i == 1 ? (d == 1 ? mf15b : mf15s) : i == 2 ? (d == 1 ? mf1hb : mf1hs)
+         : i == 3 ? (d == 1 ? mf4hb : mf4hs) : i == 4 ? (d == 1 ? mfdb : mfds) : i == 5 ? (d == 1 ? mfwb : mfws)
          : (d == 1 ? mfmb : mfms)
 
 // ============================================================ helpers
@@ -490,11 +505,11 @@ mkLine(line cur, int x1, float p, int x2, color c, string sty, int w) =>
         r.set_color(c)
     r
 
-mkLbl(label cur, int x, float p, string txt, color c) =>
+mkLbl(label cur, int x, float p, string txt, color c, bool bold) =>
     label r = cur
     if na(r)
         r := label.new(x, p, txt, xloc = xloc.bar_time, style = label.style_label_left,
-             color = transparent, textcolor = c, size = lblsz, text_formatting = lblbold
+             color = transparent, textcolor = c, size = lblsz, text_formatting = bold
              ? text.format_bold : text.format_none)
     else
         r.set_xy(x, p)
@@ -502,12 +517,20 @@ mkLbl(label cur, int x, float p, string txt, color c) =>
         r.set_textcolor(c)
     r
 
-// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 15m / 1H minor;
-// volume imbalances and wick levels one rank lower than FVGs
+// tiny FVG / IFVG (also by timeframe): smaller than tinymax
+method tiny(Lvl l) =>
+    (l.kind == 0 or l.kind == 3) and tinymax > 0 and l.hi - l.lo < tinymax
+
+// labels in bold as set, always for a tiny FVG
+method bold(Lvl l) =>
+    lblbold or l.tiny()
+
+// [ATT] rank of a level: weekly / monthly important, daily / 4H normal, 5m / 15m / 1H minor;
+// volume imbalances and wick levels one rank lower than FVGs, tiny FVGs one rank higher
 method rank(Lvl l) =>
-    int b = l.tfi == 1 or l.tfi == 2 or l.tfi == 7 or l.tfi == 8 ? 0 : l.tfi == 0 or l.tfi == 5 or l.tfi == 6
+    int b = l.tfi == 1 or l.tfi == 2 or l.tfi == 8 or l.tfi == 9 ? 0 : l.tfi == 0 or l.tfi == 6 or l.tfi == 7
          ? 1 : 2
-    math.min(2, b + (l.kind == 0 or l.kind == 3 ? 0 : 1))
+    math.max(0, math.min(2, b + (l.kind == 0 or l.kind == 3 ? 0 : 1)) - (l.tiny() ? 1 : 0))
 
 // [ATT] fill transparency of a D / W / M FVG or VI rectangle (100: no fill). Levels 0 and 1 as attT, level 2
 // fades faster, levels 3 and 4 draw no fill except for VIs when they are few and narrow (vinar)
@@ -597,13 +620,13 @@ lblApply() =>
                     txt += " / " + lbls.get(idx.get(k)).txt
             Lvl l = b.l
             if b.part == 0
-                l.hilb := mkLbl(l.hilb, x, b.y, txt, b.c)
+                l.hilb := mkLbl(l.hilb, x, b.y, txt, b.c, l.bold())
                 l.lshi := true
             else if b.part == 1
-                l.lolb := mkLbl(l.lolb, x, b.y, txt, b.c)
+                l.lolb := mkLbl(l.lolb, x, b.y, txt, b.c, l.bold())
                 l.lslo := true
             else
-                l.celb := mkLbl(l.celb, x, b.y, txt, b.c)
+                l.celb := mkLbl(l.celb, x, b.y, txt, b.c, l.bold())
                 l.lsce := true
             i := j
     true
@@ -677,7 +700,7 @@ method drawMM(Lvl l) =>
         if na(l.celb)
             l.celb := label.new(int((x0 + x1) / 2), y, txt, xloc = xloc.bar_index,
                  style = label.style_label_center, color = transparent, textcolor = cm, size = mflsz,
-                 text_formatting = lblbold ? text.format_bold : text.format_none)
+                 text_formatting = l.bold() ? text.format_bold : text.format_none)
         else
             l.celb.set_xy(int((x0 + x1) / 2), y)
             l.celb.set_text(txt)
@@ -727,7 +750,7 @@ method drawM(Lvl l) =>
         string txt = tfn + (tfn != "" and ty != "" ? " " : "") + ty
         if na(l.celb)
             l.celb := label.new(lx, y, txt, xloc = xloc.bar_time, style = st, color = transparent,
-                 textcolor = c, size = mflsz, text_formatting = lblbold ? text.format_bold
+                 textcolor = c, size = mflsz, text_formatting = l.bold() ? text.format_bold
                  : text.format_none)
         else
             l.celb.set_xy(lx, y)
@@ -862,7 +885,7 @@ processTf(int tfi, float o1, float h1, float l1, float c1, int t1,
     float topC = math.max(o1, c1)
     float botC = math.min(o1, c1)
     // no FVG / IFVG lines for D, W or M when the same timeframe is drawn as boxes (redundant)
-    if dofvg and not mfEnabled(tfi + 3)
+    if dofvg and not mfEnabled(tfi + 4)
         addFvgs(0, tfi, fvgmin, o1, h1, l1, c1, o2, h2, l2, c2, h3, l3, o3, c3, t2, time)
     if dovi
         if botC > topP and l1 <= h2 and botC - topP >= vimin
@@ -1004,7 +1027,7 @@ if newM
     tfClose.set(2, mC1)
     processTf(2, mO1, mH1, mL1, mC1, mT1, mO2, mH2, mL2, mC2, mT2, mH3, mL3, mO3, mC3)
 // FVGs by timeframe: one request per enabled timeframe, processed on each new candle
-for i = 0 to 5
+for i = 0 to 6
     bool fvgOn = mfEnabled(i)
     bool wkOn = wkEnabled(i)
     if fvgOn or wkOn
