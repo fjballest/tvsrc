@@ -28,12 +28,23 @@ OHLC() =>
 
 [dO, dH, dL, dC] = OHLC()
 
-// one line per wick; TradingView removes the oldest lines past max_lines_count (500), so the last wicks that fit
-// are kept. On the live bar each tick is rolled back with its lines, so a new line per tick is right.
+// one line per wick, kept in wl and deleted by the script itself past WMAX, below max_lines_count. Relying on
+// TradingView to remove the oldest lines past 500 lost the wicks of live bars (seen on m3, 2026-12-23): its
+// clean up does not mix well with the per tick roll back of the live bar's lines. On the live bar each tick is
+// rolled back with its lines, so a new line per tick is right; the delete of the oldest line repeats on each
+// tick on the same (already deleted) line, which is harmless.
+WMAX = 480
+var array<line> wl = array.new<line>()
+addWick(float y1, float y2) =>
+    if wl.size() >= WMAX
+        wl.shift().delete()
+    wl.push(line.new(bar_index, y1, bar_index, y2, color = wick_color, width = wick_width))
+    true
+
 if not na(dO)
     float bodyTop = math.max(dO, dC)
     float bodyBot = math.min(dO, dC)
     if dH > bodyTop
-        line.new(bar_index, dH, bar_index, bodyTop, color = wick_color, width = wick_width)
+        addWick(dH, bodyTop)
     if dL < bodyBot
-        line.new(bar_index, dL, bar_index, bodyBot, color = wick_color, width = wick_width)
+        addWick(dL, bodyBot)
