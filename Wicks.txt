@@ -1,7 +1,7 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 // © franjballest
 //@version=6
-indicator("Wicks", overlay=true, max_lines_count=500)
+indicator("Wicks", overlay=true, max_lines_count=500, max_labels_count=500)
 
 // Redraws the candle wicks as thick lines, as OTEFibWick does, and nothing else.
 
@@ -11,6 +11,10 @@ wick_color = input.color(color.gray, "color", group = GW, inline = "w")
 dAlt = input.bool(false, "Data from another symbol", group = GW, inline = "dsym",
      tooltip = "Draw the wicks of this symbol's candles, at the chart timeframe, instead of the chart's own")
 dSym = input.symbol("CME_MINI:MNQ1!", "", group = GW, inline = "dsym")
+dbg = input.bool(false, "debug live candles", group = GW,
+     tooltip = "Marks each live candle whose wick went wrong, with a yellow label below it, and writes the details "
+     + "to the Pine Logs. S: the script did not run on that candle while it was live. H / L: the final high / low "
+     + "is not the one seen on its live ticks. W: no wick line was found for it once it closed.")
 
 OHLC() =>
     xo = open
@@ -48,3 +52,57 @@ if not na(dO)
         addWick(dH, bodyTop)
     if dL < bodyBot
         addWick(dL, bodyBot)
+
+// [DBG] checks, on the first tick of each live candle, the candle before it: whether the script ran on it live (S),
+// whether its final high / low match the extremes seen on its ticks (H / L, varip: not rolled back), and whether
+// its wick lines are in wl (W). The label is drawn on every tick of the new candle, as it is rolled back with it.
+varip int vBarT = na
+varip float vH = na
+varip float vL = na
+varip int vN = 0
+varip string vMsg = ""
+varip int vMsgB = na
+varip float vMsgY = na
+hasWick(int b, float y) =>
+    bool r = false
+    int k = wl.size() - 1
+    while k >= 0 and not r
+        line ln = wl.get(k)
+        if ln.get_x1() < b
+            break
+        if ln.get_x1() == b and ln.get_y1() == y
+            r := true
+        k -= 1
+    r
+if dbg and barstate.isrealtime
+    if time != vBarT
+        vMsg := ""
+        if not na(vBarT)
+            string m = ""
+            if vBarT != time[1]
+                m += "S"
+            else
+                if high[1] != vH
+                    m += "H"
+                if low[1] != vL
+                    m += "L"
+            float bt = math.max(dO[1], dC[1])
+            float bb = math.min(dO[1], dC[1])
+            if (dH[1] > bt and not hasWick(bar_index - 1, dH[1])) or (dL[1] < bb and not hasWick(bar_index - 1, dL[1]))
+                m += "W"
+            if m != ""
+                vMsg := m
+                vMsgB := bar_index - 1
+                vMsgY := low[1]
+                log.warning("Wicks {0} at {1}: high {2} low {3}, ticks seen {4} (high {5} low {6}), wl {7}", m,
+                     str.format_time(time[1], "HH:mm", "America/New_York"), high[1], low[1], vN, vH, vL, wl.size())
+        vBarT := time
+        vH := high
+        vL := low
+        vN := 0
+    vH := math.max(vH, high)
+    vL := math.min(vL, low)
+    vN += 1
+    if vMsg != ""
+        label.new(vMsgB, vMsgY, vMsg, style = label.style_label_up, color = color.yellow, textcolor = color.black,
+             size = size.small)
