@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 f4bd9d95fc3ac04b03f3c6903df62646),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 d75bae3e886f578edf674525367bc2a3),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -267,8 +267,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private long bkId = long.MinValue;
 		private List<double> bkH = new List<double>(), bkL = new List<double>(), bkO = new List<double>(), bkC = new List<double>();
 		private List<DateTime> bkT = new List<DateTime>();
-		// first bar of each bucket, bar of its last high / low
-		private List<int> bkB = new List<int>(), bkHb = new List<int>(), bkLb = new List<int>();
+		// of the chart candles in each bucket: lowest high so far, lowest high before and after the one of the high
+		// (NaN: none), and the same for the lows
+		private List<double> bkHm = new List<double>(), bkHp = new List<double>(), bkHa = new List<double>();
+		private List<double> bkLm = new List<double>(), bkLp = new List<double>(), bkLa = new List<double>();
 		private double bkRng = double.NaN;
 		// [MON] previous months (year * 12 + month) whose high / low was taken by a completed day candle that opened
 		// and closed beyond it
@@ -678,9 +680,12 @@ namespace NinjaTrader.NinjaScript.Indicators
 			bkO.Clear();
 			bkC.Clear();
 			bkT.Clear();
-			bkB.Clear();
-			bkHb.Clear();
-			bkLb.Clear();
+			bkHm.Clear();
+			bkHp.Clear();
+			bkHa.Clear();
+			bkLm.Clear();
+			bkLp.Clear();
+			bkLa.Clear();
 			bkRng = double.NaN;
 			mTkH.Clear();
 			mTkL.Clear();
@@ -1896,9 +1901,12 @@ namespace NinjaTrader.NinjaScript.Indicators
 				bkO.Add(Open[0]);
 				bkC.Add(Close[0]);
 				bkT.Add(Time[0]);
-				bkB.Add(CurrentBar);
-				bkHb.Add(CurrentBar);
-				bkLb.Add(CurrentBar);
+				bkHm.Add(Hc(0));
+				bkHp.Add(double.NaN);
+				bkHa.Add(double.NaN);
+				bkLm.Add(Lc(0));
+				bkLp.Add(double.NaN);
+				bkLa.Add(double.NaN);
 				if (bkH.Count > 6)
 				{
 					bkH.RemoveAt(0);
@@ -1906,17 +1914,32 @@ namespace NinjaTrader.NinjaScript.Indicators
 					bkO.RemoveAt(0);
 					bkC.RemoveAt(0);
 					bkT.RemoveAt(0);
-					bkB.RemoveAt(0);
-					bkHb.RemoveAt(0);
-					bkLb.RemoveAt(0);
+					bkHm.RemoveAt(0);
+					bkHp.RemoveAt(0);
+					bkHa.RemoveAt(0);
+					bkLm.RemoveAt(0);
+					bkLp.RemoveAt(0);
+					bkLa.RemoveAt(0);
 				}
 				return true;
 			}
 			int k = bkH.Count - 1;
 			if (Hc(0) >= bkH[k])
-				bkHb[k] = CurrentBar;
+			{
+				bkHp[k] = bkHm[k];
+				bkHa[k] = double.NaN;
+			}
+			else
+				bkHa[k] = double.IsNaN(bkHa[k]) ? Hc(0) : Math.Min(bkHa[k], Hc(0));
 			if (Lc(0) <= bkL[k])
-				bkLb[k] = CurrentBar;
+			{
+				bkLp[k] = bkLm[k];
+				bkLa[k] = double.NaN;
+			}
+			else
+				bkLa[k] = double.IsNaN(bkLa[k]) ? Lc(0) : Math.Max(bkLa[k], Lc(0));
+			bkHm[k] = Math.Min(bkHm[k], Hc(0));
+			bkLm[k] = Math.Max(bkLm[k], Lc(0));
 			bkH[k] = Math.Max(bkH[k], Hc(0));
 			bkL[k] = Math.Min(bkL[k], Lc(0));
 			bkC[k] = Close[0];
@@ -1949,11 +1972,25 @@ namespace NinjaTrader.NinjaScript.Indicators
 			double wi = hi ? bkH[i] - Math.Max(bkO[i], bkC[i]) : Math.Min(bkO[i], bkC[i]) - bkL[i];
 			double wj = hi ? bkH[j] - Math.Max(bkO[j], bkC[j]) : Math.Min(bkO[j], bkC[j]) - bkL[j];
 			double d = hi ? Math.Abs(bkH[i] - bkH[j]) : Math.Abs(bkL[i] - bkL[j]);
-			// one top, not two: on lower chart timeframes, j's high (low) made by its first chart candle right after
-			// the one of i's, the last of i (price ran into the end of i and turned at the start of j)
-			int xi = hi ? bkHb[i] : bkLb[i];
-			int xj = hi ? bkHb[j] : bkLb[j];
-			bool one = j == i + 1 && xj == bkB[j] && xi == xj - 1 && xi > bkB[i];
+			// one top, not two (charts below 15m, j right after i): the lower high (higher low), not exactly the
+			// other one, is part of the swing of the other: no chart candle between their two candles has a lower
+			// high (higher low), so it is no swing of its own
+			bool one = false;
+			if (tfsecs < 900 && j == i + 1 && d > 0)
+			{
+				if (hi)
+				{
+					double m = Math.Min(double.IsNaN(bkHa[i]) ? double.MaxValue : bkHa[i],
+						double.IsNaN(bkHp[j]) ? double.MaxValue : bkHp[j]);
+					one = m >= Math.Min(bkH[i], bkH[j]);
+				}
+				else
+				{
+					double m = Math.Max(double.IsNaN(bkLa[i]) ? double.MinValue : bkLa[i],
+						double.IsNaN(bkLp[j]) ? double.MinValue : bkLp[j]);
+					one = m <= Math.Max(bkL[i], bkL[j]);
+				}
+			}
 			return !one && d <= tol && wi <= Math.Max(tol, 0.2 * (bkH[i] - bkL[i]))
 				&& wj <= Math.Max(tol, 0.2 * (bkH[j] - bkL[j]));
 		}
