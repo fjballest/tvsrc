@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 0fe8b47dbcfc7d2954c5f630e7b95b40),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 bdbbb1cf915b68ebc7dd228cf6c9de63),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -163,6 +163,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			public bool hc, lc, bhc, blc;
 			public int hcg = -1, lcg = -1, hfrk = -1, lfrk = -1;
 			public bool bhOn, blOn;  // [LVL] body levels drawn (last final bar)
+			// [FC] flat at the price of the high / low (body level) label: " + Flat ↓ m15" appended to it, or ""
+			public string hfl = "", lfl = "", bhfl = "", blfl = "";
 			public string sig = "";  // [LVL] state the levels were last drawn with
 		}
 
@@ -218,6 +220,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			public int sec;
 			public string nm;
 			public bool top;
+			public bool merged;	// its label is part of a day / session level label (FcMerge)
 		}
 
 		#endregion
@@ -1302,9 +1305,14 @@ namespace NinjaTrader.NinjaScript.Indicators
 					z.hfrk = r;
 				if (z.lcg >= 0 && grk.TryGetValue("l" + z.lcg, out r))
 					z.lfrk = r;
+			}
+			if (fcok && DoFlat)
+				FcMerge();
+			foreach (IZone z in zones.Concat(days))
+			{
 				string sig = string.Join("|", z.hsw, z.lsw, z.hrel, z.lrel, z.hrelc, z.lrelc, z.hx, z.lx, z.hxt, z.lxt,
 					z.bhOn, z.blOn, z.bhx, z.blx, z.bhxt, z.blxt, z.bhi, z.blo, z.hmode, z.lmode, z.hc, z.lc, z.bhc, z.blc,
-					z.hfrk, z.lfrk);
+					z.hfrk, z.lfrk, z.hfl, z.lfl, z.bhfl, z.blfl);
 				if (sig != z.sig)
 				{
 					z.sig = sig;
@@ -1586,6 +1594,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 						if (z.lmode == 1 && !(z.lx || z.lc))
 							ln = "day RELs";
 					}
+					if (hn.Length > 0)
+						hn += z.hfl;
+					if (ln.Length > 0)
+						ln += z.lfl;
 					TinyLbl(tg + "hiL", !z.hidonet.HasValue && (z.hmode != 2 || z.hx || z.hc) && hn.Length > 0, re, z.hi, hn, hc, FontOf(hsz));
 					TinyLbl(tg + "loL", !z.lodonet.HasValue && (z.lmode != 2 || z.lx || z.lc) && ln.Length > 0, re, z.lo, ln, lc, FontOf(lsz));
 				}
@@ -1692,6 +1704,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 				bsz = SizeUp(bsz);
 			bool bc = hi ? z.bhc : z.blc;
 			string txt = bx || bc ? (hi ? z.bhxt : z.blxt) : (z.isday ? "day" : z.name) + (hi ? " body hi" : " body lo");
+			if (txt.Length > 0)
+				txt += hi ? z.bhfl : z.blfl;
 			DLine(tg, hi ? z.bht : z.blt, p, x, p, c, DashStyleHelper.Solid, w);
 			if (txt.Length > 0)
 				DText(tg + "L", txt, x, p, c, FontOf(bsz), 0);
@@ -2991,7 +3005,63 @@ namespace NinjaTrader.NinjaScript.Indicators
 				Brush c = FcColor(f.top, 0);
 				string tg = FcTag(f);
 				DLine(tg + "ml", xb, f.p, x, f.p, c, FcStyle, AttW(FcWidth, 0));
-				DText(tg + "lb", (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, x, f.p, c, fFc, 0);
+				if (f.merged)
+					Rm(tg + "lb");
+				else
+					DText(tg + "lb", FcText(f), x, f.p, c, fFc, 0);
+			}
+		}
+
+		private static string FcText(IFlat f)
+		{
+			return (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm;
+		}
+
+		// [FC] a flat at the price of a shown day / session level label (one tick, or FcTol): one label, the level's,
+		// naming both ("NY AM / week high + Flat ↓ m15"); the flat's own label is not drawn. Not a REH / REL: one
+		// level. Sessions first, then days; the high (low) label before the body label.
+		private void FcMerge()
+		{
+			double tol = Math.Max(FcTolK(), TickSize);
+			List<IZone> all = zones.Concat(days).ToList();
+			foreach (IZone z in all)
+			{
+				z.hfl = "";
+				z.lfl = "";
+				z.bhfl = "";
+				z.blfl = "";
+			}
+			foreach (IFlat f in fcs)
+			{
+				f.merged = false;
+				string sfx = " + " + FcText(f);
+				foreach (IZone z in all)
+				{
+					bool hi = f.top;
+					bool lblOn = z.drawmaxmin && z.drawlbl && !(hi ? z.hidonet.HasValue : z.lodonet.HasValue)
+						&& ((hi ? z.hmode : z.lmode) != 2 || (hi ? z.hx || z.hc : z.lx || z.lc))
+						&& !((hi ? z.hx || z.hc : z.lx || z.lc) && (hi ? z.hxt : z.lxt).Length == 0);
+					bool bodyOn = z.islvl && (hi ? z.bhOn : z.blOn)
+						&& !((hi ? z.bhx || z.bhc : z.blx || z.blc) && (hi ? z.bhxt : z.blxt).Length == 0);
+					if (lblOn && Math.Abs((hi ? z.hi : z.lo) - f.p) <= tol)
+					{
+						if (hi)
+							z.hfl += sfx;
+						else
+							z.lfl += sfx;
+						f.merged = true;
+					}
+					else if (bodyOn && Math.Abs((hi ? z.bhi : z.blo) - f.p) <= tol)
+					{
+						if (hi)
+							z.bhfl += sfx;
+						else
+							z.blfl += sfx;
+						f.merged = true;
+					}
+					if (f.merged)
+						break;
+				}
 			}
 		}
 

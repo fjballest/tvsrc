@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 0fe8b47dbcfc7d2954c5f630e7b95b40). Parameter names are the Pine variable names and the
+ *   (md5 bdbbb1cf915b68ebc7dd228cf6c9de63). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -1527,21 +1527,37 @@ class ICTlevels {
     renderFc(i) {
         const G = new Gfx();
         if (this.P.doflat) {
-            this.fcDraw(G, i);
+            this.fcDraw(G, i, false);
         }
         return G.items();
     }
 
-    // flat candles: on the candle, and from fcback bars back to the margin label; taken ones kept
-    fcDraw(G, i) {
+    // flat candles: on the candle, and from fcback bars back to the margin label; taken ones kept. With merge, a
+    // flat at the price of a day / session level label (one tick, or fctol) goes in that label ("NY AM / week high
+    // + Flat \u2193 m15") instead of its own: one level, not a REH / REL. Sessions first, then days; the high (low)
+    // label before the body label (texts kept by drawZone in z.fcT).
+    fcDraw(G, i, merge) {
         const S = this.S, P = this.P;
         const xr = i + P.xoff;      // tright(xoff)
         const sz = FONT[P.fclblsize] || 12, w = attW(P, P.fcwid, 0);
+        const tol = Math.max(P.fctol, this.C.tick);
         for (const f of S.fcs) {
             const col = attL(P, f.top ? P.fctopcol : P.fcbotcol, 0);
+            const txt = (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm;
             G.line(f.i0, f.i1, f.p, col, P.fcsty, w);
             G.line(i - P.fcback, xr, f.p, col, P.fcsty, w);
-            G.text(xr, f.p, (f.top ? "Flat \u2193 " : "Flat \u2191 ") + f.nm, col, sz, true);
+            let done = false;
+            for (const z of merge ? S.zones.concat(S.days) : []) {
+                for (const t of z.fcT ? (f.top ? [z.fcT.h, z.fcT.bh] : [z.fcT.l, z.fcT.bl]) : []) {
+                    if (!done && t && t.text !== "" && Math.abs(t.y - f.p) <= tol) {
+                        t.text += " + " + txt;
+                        done = true;
+                    }
+                }
+            }
+            if (!done) {
+                G.text(xr, f.p, txt, col, sz, true);
+            }
         }
         for (const f of S.fcTaken) {
             G.line(f.i0, f.i1, f.p, attL(P, f.top ? P.fctopcol : P.fcbotcol, 1), P.fcsty, w);
@@ -1562,6 +1578,7 @@ class ICTlevels {
         }
         // [LVL] REH / REL between day and session levels (same tolerance as the flat tops / bottoms)
         for (const z of S.zones.concat(S.days)) {
+            z.fcT = null;
             z.hx = false;
             z.lx = false;
             z.bhx = false;
@@ -1610,6 +1627,8 @@ class ICTlevels {
 
         // ---- zones
         const drawZone = z => {
+            // [FC] texts of the high / low and body labels, for flats at their price (fcDraw)
+            z.fcT = { h: null, l: null, bh: null, bl: null };
             let re = i + 2;
             if (z.tclose !== null) {
                 re = Math.min(re, tclX(z));
@@ -1638,10 +1657,10 @@ class ICTlevels {
                 G.line(z.hit, hx, z.hi, hs.col, hs.sty, hs.wid);
                 G.line(z.lot, lx, z.lo, ls.col, ls.sty, ls.wid);
                 if (bo && bo.h) {
-                    this.zBody(G, z, true, i + 2);
+                    z.fcT.bh = this.zBody(G, z, true, i + 2);
                 }
                 if (bo && bo.l) {
-                    this.zBody(G, z, false, i + 2);
+                    z.fcT.bl = this.zBody(G, z, false, i + 2);
                 }
                 // [YDAY] yesterday's taken high / low go on from the bar that took them to the right margin, like a
                 // taken month max / min (one rank fainter)
@@ -1676,10 +1695,10 @@ class ICTlevels {
                         }
                     }
                     if (z.hidonet === null && (z.hmode !== 2 || z.hx || z.hc)) {
-                        G.text(re, z.hi, hn, hs.col, fs(hs.sz));
+                        z.fcT.h = G.text(re, z.hi, hn, hs.col, fs(hs.sz));
                     }
                     if (z.lodonet === null && (z.lmode !== 2 || z.lx || z.lc)) {
-                        G.text(re, z.lo, ln, ls.col, fs(ls.sz));
+                        z.fcT.l = G.text(re, z.lo, ln, ls.col, fs(ls.sz));
                     }
                 }
             }
@@ -1806,7 +1825,7 @@ class ICTlevels {
 
         // ---- [FC] flat candles
         if (P.doflat) {
-            this.fcDraw(G, i);
+            this.fcDraw(G, i, true);
         }
 
         // ---- [YDAY] yesterday's open and close: the previous day bar (trading day), from that bar (open) and from
@@ -1927,7 +1946,7 @@ class ICTlevels {
         const bc = hi ? z.bhc : z.blc;
         const txt = bx || bc ? (hi ? z.bhxt : z.blxt) : (z.isday ? "day" : z.name) + (hi ? " body hi" : " body lo");
         G.line(hi ? z.bht : z.blt, x, p, c, "solid", w);
-        G.text(x, p, txt, c, FONT[bsz] || 12);
+        return G.text(x, p, txt, c, FONT[bsz] || 12);
     }
 
     // untaken highs (lows) of days and sessions, and their body levels, within tol of another one are REHs

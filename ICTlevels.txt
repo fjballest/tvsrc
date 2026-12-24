@@ -2340,6 +2340,29 @@ fcDraw() =>
             f.lb.set_text(txt)
     true
 
+// [FC] a flat at the price of a day / session level (one tick, or fctol): one label, the level's, naming both
+// ("NY AM / week high + Flat ↓ m15"); the flat's own label is emptied. Not a REH / REL: one level.
+fcMergeIn(array<Zone> arr, FlatC f, string txt, float tol) =>
+    bool done = false
+    for z in arr
+        for l in array.from(f.top ? z.maxlbl : z.minlbl, f.top ? z.bhlbl : z.bllbl)
+            if not done and not na(l)
+                string t = l.get_text()
+                if t != "" and math.abs(l.get_y() - f.p) <= tol
+                    if not str.contains(t, txt)
+                        l.set_text(t + " + " + txt)
+                    done := true
+    done
+
+fcMerge() =>
+    float tol = math.max(fctol, syminfo.mintick)
+    for f in fcs
+        if not na(f.lb)
+            string txt = (f.top ? "Flat ↓ " : "Flat ↑ ") + f.nm
+            if fcMergeIn(zones, f, txt, tol) or fcMergeIn(days, f, txt, tol)
+                f.lb.set_text("")
+    true
+
 if inWin and fcok and doflat
     if fcself and barstate.isconfirmed
         fcFlag(timeframe.period, open, high, low, close, time, time)
@@ -2790,6 +2813,8 @@ if finalBar and tfok
     [nbh2, nbl2] = zLevels(days, nbh, nbl)
     xRank(true)
     xRank(false)
+    if fcok and doflat
+        fcMerge()
     if preOn
         int npm = premarkets.size()
         for [i, z] in premarkets
