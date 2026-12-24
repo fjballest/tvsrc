@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 d75bae3e886f578edf674525367bc2a3),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 0fe8b47dbcfc7d2954c5f630e7b95b40),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -267,10 +267,6 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private long bkId = long.MinValue;
 		private List<double> bkH = new List<double>(), bkL = new List<double>(), bkO = new List<double>(), bkC = new List<double>();
 		private List<DateTime> bkT = new List<DateTime>();
-		// of the chart candles in each bucket: lowest high so far, lowest high before and after the one of the high
-		// (NaN: none), and the same for the lows
-		private List<double> bkHm = new List<double>(), bkHp = new List<double>(), bkHa = new List<double>();
-		private List<double> bkLm = new List<double>(), bkLp = new List<double>(), bkLa = new List<double>();
 		private double bkRng = double.NaN;
 		// [MON] previous months (year * 12 + month) whose high / low was taken by a completed day candle that opened
 		// and closed beyond it
@@ -680,12 +676,6 @@ namespace NinjaTrader.NinjaScript.Indicators
 			bkO.Clear();
 			bkC.Clear();
 			bkT.Clear();
-			bkHm.Clear();
-			bkHp.Clear();
-			bkHa.Clear();
-			bkLm.Clear();
-			bkLp.Clear();
-			bkLa.Clear();
 			bkRng = double.NaN;
 			mTkH.Clear();
 			mTkL.Clear();
@@ -1901,12 +1891,6 @@ namespace NinjaTrader.NinjaScript.Indicators
 				bkO.Add(Open[0]);
 				bkC.Add(Close[0]);
 				bkT.Add(Time[0]);
-				bkHm.Add(Hc(0));
-				bkHp.Add(double.NaN);
-				bkHa.Add(double.NaN);
-				bkLm.Add(Lc(0));
-				bkLp.Add(double.NaN);
-				bkLa.Add(double.NaN);
 				if (bkH.Count > 6)
 				{
 					bkH.RemoveAt(0);
@@ -1914,45 +1898,24 @@ namespace NinjaTrader.NinjaScript.Indicators
 					bkO.RemoveAt(0);
 					bkC.RemoveAt(0);
 					bkT.RemoveAt(0);
-					bkHm.RemoveAt(0);
-					bkHp.RemoveAt(0);
-					bkHa.RemoveAt(0);
-					bkLm.RemoveAt(0);
-					bkLp.RemoveAt(0);
-					bkLa.RemoveAt(0);
 				}
 				return true;
 			}
 			int k = bkH.Count - 1;
-			if (Hc(0) >= bkH[k])
-			{
-				bkHp[k] = bkHm[k];
-				bkHa[k] = double.NaN;
-			}
-			else
-				bkHa[k] = double.IsNaN(bkHa[k]) ? Hc(0) : Math.Min(bkHa[k], Hc(0));
-			if (Lc(0) <= bkL[k])
-			{
-				bkLp[k] = bkLm[k];
-				bkLa[k] = double.NaN;
-			}
-			else
-				bkLa[k] = double.IsNaN(bkLa[k]) ? Lc(0) : Math.Max(bkLa[k], Lc(0));
-			bkHm[k] = Math.Min(bkHm[k], Hc(0));
-			bkLm[k] = Math.Max(bkLm[k], Lc(0));
 			bkH[k] = Math.Max(bkH[k], Hc(0));
 			bkL[k] = Math.Min(bkL[k], Lc(0));
 			bkC[k] = Close[0];
 			return false;
 		}
 
-		// [LVL] flat top / bottom of this chart candle and the previous one: highs (lows) within tolerance (2 ticks
-		// or a tenth of the chart ATR) and both upper (lower) wicks within that tolerance or a fifth of the range
+		// [LVL] flat top / bottom of this chart candle and the previous one: highs (lows) within one tick
+		// (consecutive candles are one high unless at the same price) and both upper (lower) wicks within that or a
+		// fifth of the range
 		private void ComputeFlats()
 		{
 			double tick = TickSize;
-			double tol0 = Math.Max(2 * tick, 0.1 * Nz(cAtr[0]));
-			double tol1 = Math.Max(2 * tick, 0.1 * Nz(cAtr[1]));
+			double tol0 = tick;
+			double tol1 = tick;
 			double wm0 = Math.Max(tol0, 0.2 * (Hc(0) - Lc(0)));
 			double wm1 = Math.Max(tol1, 0.2 * (Hc(1) - Lc(1)));
 			double uw0 = Hc(0) - Math.Max(Open[0], Close[0]);
@@ -1963,36 +1926,15 @@ namespace NinjaTrader.NinjaScript.Indicators
 			flatLo = Math.Abs(Lc(0) - Lc(1)) <= tol0 && lw0 <= wm0 && lw1 <= wm1;
 		}
 
-		// [LVL] candles i and j (bucket indexes) make a flat top (bottom): highs (lows) within tolerance (2 ticks or
-		// a tenth of the average candle range) and both upper (lower) wicks within that tolerance or a fifth of the
-		// candle range
+		// [LVL] consecutive candles i and j (bucket indexes) make a flat top (bottom): highs (lows) within one tick
+		// (otherwise one high) and both upper (lower) wicks within that or a fifth of the candle range
 		private bool BkFlat(int i, int j, bool hi)
 		{
-			double tol = Math.Max(2 * TickSize, 0.1 * Nz(bkRng));
+			double tol = TickSize;
 			double wi = hi ? bkH[i] - Math.Max(bkO[i], bkC[i]) : Math.Min(bkO[i], bkC[i]) - bkL[i];
 			double wj = hi ? bkH[j] - Math.Max(bkO[j], bkC[j]) : Math.Min(bkO[j], bkC[j]) - bkL[j];
 			double d = hi ? Math.Abs(bkH[i] - bkH[j]) : Math.Abs(bkL[i] - bkL[j]);
-			// one top, not two (charts below 15m, j right after i): the lower high (higher low), not exactly the
-			// other one, is part of the swing of the other: no chart candle between their two candles has a lower
-			// high (higher low), so it is no swing of its own
-			bool one = false;
-			if (tfsecs < 900 && j == i + 1 && d > 0)
-			{
-				if (hi)
-				{
-					double m = Math.Min(double.IsNaN(bkHa[i]) ? double.MaxValue : bkHa[i],
-						double.IsNaN(bkHp[j]) ? double.MaxValue : bkHp[j]);
-					one = m >= Math.Min(bkH[i], bkH[j]);
-				}
-				else
-				{
-					double m = Math.Max(double.IsNaN(bkLa[i]) ? double.MinValue : bkLa[i],
-						double.IsNaN(bkLp[j]) ? double.MinValue : bkLp[j]);
-					one = m <= Math.Max(bkL[i], bkL[j]);
-				}
-			}
-			return !one && d <= tol && wi <= Math.Max(tol, 0.2 * (bkH[i] - bkL[i]))
-				&& wj <= Math.Max(tol, 0.2 * (bkH[j] - bkL[j]));
+			return d <= tol && wi <= Math.Max(tol, 0.2 * (bkH[i] - bkL[i])) && wj <= Math.Max(tol, 0.2 * (bkH[j] - bkL[j]));
 		}
 
 		// [LVL] a high (low) is a swing when the candles before and after it have lower highs (higher lows); decided

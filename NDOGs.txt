@@ -707,8 +707,7 @@ float cAtr = ta.rma(na(close[1]) ? cH - cL : math.max(cH, close[1]) - math.min(c
 
 // ============================================================ zones
 // [LVL] candles of max(15m, chart timeframe) for the swing test of day / session highs and lows: number of the
-// current candle and the last six (high, low, open, close, start; and of the chart candles in it: the lowest high
-// so far, the lowest high before and after the one of the high, the highest low so far, before and after the low)
+// current candle and the last six (high, low, open, close, start)
 int bkMs = math.max(900, tfsecs) * 1000
 var int bkN = 0
 var int bkId = na
@@ -717,12 +716,6 @@ var array<float> bkL = array.new<float>()
 var array<float> bkO = array.new<float>()
 var array<float> bkC = array.new<float>()
 var array<int> bkT = array.new<int>()
-var array<float> bkHm = array.new<float>()
-var array<float> bkHp = array.new<float>()
-var array<float> bkHa = array.new<float>()
-var array<float> bkLm = array.new<float>()
-var array<float> bkLp = array.new<float>()
-var array<float> bkLa = array.new<float>()
 var float bkRng = na    // average range of the completed candles (EMA)
 bool bkNew = false
 int bkCur = int(math.floor(time / bkMs))
@@ -738,73 +731,34 @@ if na(bkId) or bkCur != bkId
     bkO.push(open)
     bkC.push(close)
     bkT.push(time)
-    bkHm.push(cH)
-    bkHp.push(na)
-    bkHa.push(na)
-    bkLm.push(cL)
-    bkLp.push(na)
-    bkLa.push(na)
     if bkH.size() > 6
         bkH.shift()
         bkL.shift()
         bkO.shift()
         bkC.shift()
         bkT.shift()
-        bkHm.shift()
-        bkHp.shift()
-        bkHa.shift()
-        bkLm.shift()
-        bkLp.shift()
-        bkLa.shift()
 else
-    int bkl = bkH.size() - 1
-    if cH >= bkH.last()
-        bkHp.set(bkl, bkHm.last())
-        bkHa.set(bkl, na)
-    else
-        bkHa.set(bkl, na(bkHa.last()) ? cH : math.min(bkHa.last(), cH))
-    if cL <= bkL.last()
-        bkLp.set(bkl, bkLm.last())
-        bkLa.set(bkl, na)
-    else
-        bkLa.set(bkl, na(bkLa.last()) ? cL : math.max(bkLa.last(), cL))
-    bkHm.set(bkl, math.min(bkHm.last(), cH))
-    bkLm.set(bkl, math.max(bkLm.last(), cL))
-    bkH.set(bkl, math.max(bkH.last(), cH))
-    bkL.set(bkl, math.min(bkL.last(), cL))
-    bkC.set(bkl, close)
+    bkH.set(bkH.size() - 1, math.max(bkH.last(), cH))
+    bkL.set(bkL.size() - 1, math.min(bkL.last(), cL))
+    bkC.set(bkC.size() - 1, close)
 
-// [LVL] flat top / bottom of this chart candle and the previous one: highs (lows) within tolerance (2 ticks or a
-// tenth of the chart ATR) and both upper (lower) wicks within that tolerance or a fifth of the candle range
-float flTol = math.max(2 * syminfo.mintick, 0.1 * nz(cAtr, 0.0))
+// [LVL] flat top / bottom of this chart candle and the previous one: highs (lows) within one tick (consecutive
+// candles are one high unless at the same price) and both upper (lower) wicks within that or a fifth of the range
+float flTol = syminfo.mintick
 float flWmax = math.max(flTol, 0.2 * (cH - cL))
 float flUw = cH - math.max(open, close)
 float flLw = math.min(open, close) - cL
 bool flatHi = math.abs(cH - cH[1]) <= flTol and flUw <= flWmax and flUw[1] <= flWmax[1]
 bool flatLo = math.abs(cL - cL[1]) <= flTol and flLw <= flWmax and flLw[1] <= flWmax[1]
 
-// [LVL] candles i and j (indexes in the bucket arrays) make a flat top (bottom): highs (lows) within tolerance
-// (2 ticks or a tenth of the average candle range) and both upper (lower) wicks within that tolerance or a fifth
-// of the candle range
+// [LVL] consecutive candles i and j (indexes in the bucket arrays) make a flat top (bottom): highs (lows) within
+// one tick (otherwise one high) and both upper (lower) wicks within that or a fifth of the candle range
 bkFlat(int i, int j, bool hi) =>
-    float tol = math.max(2 * syminfo.mintick, 0.1 * nz(bkRng, 0.0))
+    float tol = syminfo.mintick
     float wi = hi ? bkH.get(i) - math.max(bkO.get(i), bkC.get(i)) : math.min(bkO.get(i), bkC.get(i)) - bkL.get(i)
     float wj = hi ? bkH.get(j) - math.max(bkO.get(j), bkC.get(j)) : math.min(bkO.get(j), bkC.get(j)) - bkL.get(j)
     float d = hi ? math.abs(bkH.get(i) - bkH.get(j)) : math.abs(bkL.get(i) - bkL.get(j))
-    // one top, not two (charts below 15m, j right after i): the lower high (higher low), not exactly the other
-    // one, is part of the swing of the other: no chart candle between their two candles has a lower high
-    // (higher low), so it is no swing of its own
-    bool one = false
-    if tfsecs < 900 and j == i + 1 and d > 0
-        float big = 1e300
-        if hi
-            float m = math.min(nz(bkHa.get(i), big), nz(bkHp.get(j), big))
-            one := m >= math.min(bkH.get(i), bkH.get(j))
-        else
-            float m = math.max(nz(bkLa.get(i), -big), nz(bkLp.get(j), -big))
-            one := m <= math.max(bkL.get(i), bkL.get(j))
-    not one and d <= tol and wi <= math.max(tol, 0.2 * (bkH.get(i) - bkL.get(i)))
-         and wj <= math.max(tol, 0.2 * (bkH.get(j) - bkL.get(j)))
+    d <= tol and wi <= math.max(tol, 0.2 * (bkH.get(i) - bkL.get(i))) and wj <= math.max(tol, 0.2 * (bkH.get(j) - bkL.get(j)))
 
 // a high (low) is a swing when the candles before and after it have lower highs (higher lows); decided when the
 // candle after it completes (a new candle starts two candles after the one of the high)
