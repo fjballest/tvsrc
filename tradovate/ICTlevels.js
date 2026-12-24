@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 146c152ccd5afe10e11ad09624ca6f3c). Parameter names are the Pine variable names and the
+ *   (md5 f4bd9d95fc3ac04b03f3c6903df62646). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -657,7 +657,7 @@ class ICTlevels {
             hist: [],         // last bars: { h, l }
             // [LVL] candles of max(15m, chart timeframe): number of the current one and the last six (high, low,
             // open, close, first bar), average range of the completed ones (EMA)
-            bk: { N: 0, id: null, H: [], L: [], O: [], C: [], T: [], rng: null },
+            bk: { N: 0, id: null, H: [], L: [], O: [], C: [], T: [], Hb: [], Lb: [], rng: null },
             atr: atrNew(),    // chart ATR(14), committed bars
             // TGIF
             twO: null, twH: null, twL: null, tgDir: 0, tgMon: false, tgHit: false, tgX: null, tgR: null,
@@ -849,15 +849,23 @@ class ICTlevels {
             B.O.push(open);
             B.C.push(close);
             B.T.push(i);
+            B.Hb.push(i);
+            B.Lb.push(i);
             if (B.H.length > 6) {
                 B.H.shift();
                 B.L.shift();
                 B.O.shift();
                 B.C.shift();
                 B.T.shift();
+                B.Hb.shift();
+                B.Lb.shift();
             }
         } else {
             const k = B.H.length - 1;
+            if (high >= B.H[k])
+                B.Hb[k] = i;
+            if (low <= B.L[k])
+                B.Lb[k] = i;
             B.H[k] = Math.max(B.H[k], high);
             B.L[k] = Math.min(B.L[k], low);
             B.C[k] = close;
@@ -1267,7 +1275,13 @@ class ICTlevels {
         const wi = hi ? B.H[i] - Math.max(B.O[i], B.C[i]) : Math.min(B.O[i], B.C[i]) - B.L[i];
         const wj = hi ? B.H[j] - Math.max(B.O[j], B.C[j]) : Math.min(B.O[j], B.C[j]) - B.L[j];
         const d = hi ? Math.abs(B.H[i] - B.H[j]) : Math.abs(B.L[i] - B.L[j]);
-        return d <= tol && wi <= Math.max(tol, 0.2 * (B.H[i] - B.L[i])) && wj <= Math.max(tol, 0.2 * (B.H[j] - B.L[j]));
+        // one top, not two: on lower chart timeframes, j's high (low) made by its first chart candle right after
+        // the one of i's, the last of i (price ran into the end of i and turned at the start of j)
+        const xi = hi ? B.Hb[i] : B.Lb[i];
+        const xj = hi ? B.Hb[j] : B.Lb[j];
+        const one = j === i + 1 && xj === B.T[j] && xi === xj - 1 && xi > B.T[i];
+        return !one && d <= tol && wi <= Math.max(tol, 0.2 * (B.H[i] - B.L[i]))
+            && wj <= Math.max(tol, 0.2 * (B.H[j] - B.L[j]));
     }
 
     // [LVL] a high (low) is a swing when the candles before and after it have lower highs (higher lows); decided
