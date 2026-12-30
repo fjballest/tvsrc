@@ -19,7 +19,8 @@ On a chart of 1 hour or lower, ICTlevels can draw:
 | RTHOG | Regular trading hours opening gap: settlement, open, CE, quadrants and standard deviations | 15m or lower |
 | EQH / EQL | Unswept equal highs and lows from chart swings and from daily swings | 1h or lower |
 | Flat candles | Untaken flat tops and bottoms (no wick) of m15, h1 and h4 candles (optionally the chart's) | 4h or lower |
-| Status table | Active session, macro and silver bullet names, object cap note | 1h or lower |
+| Status table | Active session (with its phase), macro and silver bullet names, object cap note | 1h or lower |
+| Important time lines | Optional vertical lines at a list of New York times (off by default) | 15m or lower |
 
 On 2h, 4h, daily or higher charts the indicator draws nothing.
 
@@ -68,7 +69,7 @@ All times below are in the script's time zone: New York for US, Madrid for EU. W
 | Premarket range (Auto) | 07:00-09:00 | 06:30-08:30 |
 | Silver bullet | 03:00-04:00, 10:00-11:00 and 14:00-15:00 | 10:00-11:00 |
 
-Macros are ten fixed windows per market:
+By default ("Macros: hourly :50-:10 inside the killzones", on) the macros are :50 to :10 of every hour inside the London, NY AM and NY PM killzones, cut at their edges, and each one is named by its window, for example "macro 09:50-10:10" or "macro 15:50-16:00". With that switch off, the macros are ten fixed windows per market:
 
 | # | US macro | US time | EU macro | EU time |
 | --- | --- | --- | --- | --- |
@@ -79,7 +80,7 @@ Macros are ten fixed windows per market:
 | 5 | NY.lunch | 11:50-12:10 | Dax11 | 10:50-11:10 |
 | 6 | NYPM | 13:10-13:40 | DaxTapas | 12:45-13:10 |
 | 7 | NYLast | 15:15-15:30 | Dax17 | 16:50-17:10 |
-| 8 | MOC | 15:45-16:00 | NYopen | 15:15-15:40 |
+| 8 | MOC | 15:50-16:00 | NYopen | 15:15-15:40 |
 | 9 | LDN.1 | 02:30-03:00 | Dax19 | 18:50-19:10 |
 | 10 | LDN.2 | 04:03-04:30 | DaxLunch | 13:50-14:10 |
 
@@ -295,12 +296,41 @@ A small table at the top right of the chart, updated on the last bar:
 
 | Row | Content | Default color |
 | --- | --- | --- |
-| 1 | Name of the active session: Asia, London, NY AM or NY PM | blue |
-| 2 | Name of the active macro (section 3), for example "NYAM.2" | orange |
+| 1 | Name of the active session: Asia, London, NY AM or NY PM, followed by its phase when there is one (below), for example "NY AM · 1st hour" | blue |
+| 2 | Name of the active macro (section 3), for example "macro 09:50-10:10" | orange |
 | 3 | "S.Bullet" during a silver bullet window | red |
 | 4 | "object cap: N days" when the object budget reduced a count (small, orange) | orange |
 
-Rows are empty when nothing is active. The premarket range is not shown in the table.
+Rows are empty when nothing is active.
+
+The phases are New York times, on every market (the first one that applies is shown):
+
+| Phase | New York time |
+| --- | --- |
+| Premarket | 07:00-09:00 (the premarket range window on US symbols) |
+| 1st hour | 09:30-10:30 |
+| NY lunch | 11:30-13:30 (no killzone then: shown alone) |
+| MOC (murder on close) | 15:50-16:00 |
+| Final hour | 15:00-15:50 |
+
+**Important time lines** ("Important time lines (m15 or less)" in Macros and Events, off by default) draw a dotted vertical line, with its name, at each time of a list, on 15m and lower charts, for the last days ("days kept", 2 by default). The list is New York time, also on DAX charts; a time inside a bar (for example 15:50 on a 15m chart) is drawn at its instant. The default list:
+
+| Time | Name |
+| --- | --- |
+| 20:00 | Asia open |
+| 00:00 | NYMO (New York midnight open) |
+| 02:00 | London open |
+| 05:00 | London close |
+| 07:00, 09:00 | Premarket, Premarket end |
+| 09:30 | NY open |
+| 10:30 | 1st hour end |
+| 11:30 | NY lunch |
+| 13:30 | NYPM |
+| 15:00 | Final hour |
+| 15:50 | MOC |
+| 16:00 | Close |
+
+Edit the "times" text to change it: a comma separated list of "HHMM name".
 
 Optionally ("Flag macros" in Enable / Filter, on by default) the chart background is tinted during every macro window, on all bars, so you can see past macros on the chart. The tint is only drawn on charts below 15m; on 15m and above the macros are shorter than a bar.
 
@@ -365,6 +395,7 @@ The first group: one switch per feature, so you can turn features on and off wit
 | RTHOGs (up to 15m) | on | Draws regular trading hours opening gaps (15m or lower charts). |
 | PMKT range (m5 or less) | on | Draws the premarket range on 5m or lower charts. |
 | Flag macros | on | Tints the chart background during every macro window (charts below 15m only). The color is in Macros and Events. |
+| Macros: hourly :50-:10 inside the killzones | on | The macros are :50 to :10 of every hour inside the London, NY AM and NY PM killzones, named by their window. Off: the classic list (section 3). |
 
 Attenuation dims the drawings without changing their settings. Drawings have three ranks:
 
@@ -567,6 +598,11 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | Macro background | black, 90% transparent | Background tint color for "Flag macros". |
 | Show active silver bullet | on | Shows "S.Bullet" in the table during a silver bullet window. |
 | (no label, color) | red | Text color of the silver bullet note. |
+| Important time lines (m15 or less) | off | Vertical lines at the important times (section 4.12). |
+| (no label, color) | gray | Color of the lines and their names. |
+| times | Asia open ... Close | Comma separated list of "HHMM name", New York time. |
+| days kept | 2 | Days of lines kept (1 to 10). |
+| names | on | Name next to each line. |
 
 ## 6. Alerts
 

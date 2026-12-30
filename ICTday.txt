@@ -326,6 +326,17 @@ color macrobgcolor = input.color(color.new(color.black, 90), "Macro background",
 bool dosilver = input.bool(true, "Show active silver bullet", group = GRP_MAIN, inline = "sb",
      tooltip = "text with the active silver bullet on the top right")
 color silvercolor = input.color(color.red, "", group = GRP_MAIN, inline = "sb")
+// [TIM] important times: a vertical line at each time of the list, New York time, on m15 and lower charts
+bool dotimes = input.bool(false, "Important time lines (m15 or less)", group = GRP_MAIN, inline = "tim",
+     tooltip = "A vertical line, with its name, at each of the times below (New York time, also on DAX "
+     + "charts), on 15m and lower charts. A time inside a bar is drawn at its instant.")
+color timescolor = input.color(color.gray, "", group = GRP_MAIN, inline = "tim")
+string timesIn = input.string("2000 Asia open, 0000 NYMO, 0200 London open, 0500 London close, "
+     + "0700 Premarket, 0900 Premarket end, 0930 NY open, 1030 1st hour end, 1130 NY lunch, 1330 NYPM, "
+     + "1500 Final hour, 1550 MOC, 1600 Close", "times", group = GRP_MAIN,
+     tooltip = "Comma separated list of HHMM name, New York time")
+int timesdays = input.int(2, "days kept", minval = 1, maxval = 10, group = GRP_MAIN, inline = "tim2")
+bool timeslbl = input.bool(true, "names", group = GRP_MAIN, inline = "tim2")
 
 // [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
 // factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
@@ -392,7 +403,7 @@ var array<string> mNames = useUS ? array.from("NYpre", "NYAM.1", "NYAM.2", "NYAM
      : array.from("Dax7", "Dax8", "DaxOpen", "Dax10", "Dax11", "DaxTapas", "Dax17", "NYopen",
      "Dax19", "DaxLunch")
 var array<string> mTimes = useUS ? array.from("0740-0810", "0850-0910", "0950-1010", "1050-1110",
-     "1150-1210", "1310-1340", "1515-1530", "1545-1600", "0230-0300", "0403-0430")
+     "1150-1210", "1310-1340", "1515-1530", "1550-1600", "0230-0300", "0403-0430")
      : array.from("0700-0710", "0750-0810", "0850-0910", "0955-1010", "1050-1110", "1245-1310",
      "1650-1710", "1515-1540", "1850-1910", "1350-1410")
 // hourly :50-:10 macros inside the killzones (ICTScalp time filter): replace the list
@@ -402,6 +413,10 @@ kzHm(int m) =>
     int h = int(m / 60) % 24
     int mi = m % 60
     (h < 10 ? "0" : "") + str.tostring(h) + (mi < 10 ? "0" : "") + str.tostring(mi)
+// HH:MM
+kzHmc(int m) =>
+    string s = kzHm(m)
+    str.substring(s, 0, 2) + ":" + str.substring(s, 2, 4)
 kzMacros(array<string> nms, array<string> tms, string kz, string nm) =>
     int ks = kzMin(str.substring(kz, 0, 4))
     int ke = kzMin(str.substring(kz, 5, 9))
@@ -412,7 +427,7 @@ kzMacros(array<string> nms, array<string> tms, string kz, string nm) =>
         int a = math.max(ws, ks)
         int b = math.min(ws + 20, ke)
         if a < b
-            nms.push(nm + " " + kzHm(ws + 10))
+            nms.push("macro " + kzHmc(a) + "-" + kzHmc(b))
             tms.push(kzHm(a) + "-" + kzHm(b))
 if dokzmac and barstate.isfirst
     mNames.clear()
@@ -425,6 +440,9 @@ var array<string> sbTimes = useUS ? array.from("0300-0400", "1000-1100", "1400-1
 // time of day in seconds in the script timezone (bar open) and a few derived series
 int tsec = hour(time, tz) * 3600 + minute(time, tz) * 60 + second(time, tz)
 int tsecPrev = nz(tsec[1], tsec)
+// the same in New York time: session phases and important times are New York times on every market
+const string NYTZ = "America/New_York"
+int tsecNY = hour(time, NYTZ) * 3600 + minute(time, NYTZ) * 60 + second(time, NYTZ)
 int dow = dayofweek(time, tz)
 int dowPrev = nz(dow[1], dow)
 bool newDay = dow != dowPrev
@@ -453,8 +471,11 @@ int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
 int lnYday = doyday ? 4 : 0
+int lnTimes = dotimes and tfsecs <= 900 ? timesdays * str.split(timesIn, ",").size() : 0
 int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + lnFc + 10
+     + lnTimes
 int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + lbFc + 10
+     + (timeslbl ? lnTimes : 0)
 int lnPerDay = (dolines ? 1 : 0) + (dodmaxmin ? 2 : 0) + (doeq ? 1 : 0) + (doopen ? 1 : 0)
 int lbPerDay = (doeq ? 1 : 0) + (doopen ? 1 : 0) + (dodaylbl and dodmaxmin ? 2 : 0)
 int daysByLn = lnPerDay > 0 ? math.floor((500 - lnReserve) / lnPerDay) : ndays
@@ -748,6 +769,11 @@ var ZoneInfo premarket = mkZoneInfo("Pre-mkt", premarketstr, nysty)
 var array<ZoneInfo> zinfos = array.from(asia, london, nyam, nypm)
 var array<ZoneInfo> macros = array.new<ZoneInfo>()
 var array<ZoneInfo> sbs = array.new<ZoneInfo>()
+// [SES] phases inside (or between) the sessions, New York time, shown after the session name ("NY PM · MOC");
+// the first one that contains the time is used
+var array<ZoneInfo> phases = array.from(mkZoneInfo("Premarket", useUS ? premarketstr : "0700-0900"),
+     mkZoneInfo("1st hour", "0930-1030"), mkZoneInfo("NY lunch", "1130-1330"), mkZoneInfo("MOC", "1550-1600"),
+     mkZoneInfo("Final hour", "1500-1600"))
 
 if barstate.isfirst
     for i = 0 to mNames.size() - 1
@@ -2694,6 +2720,37 @@ if domacrobg and tfok and tfsecs < 900  // not on 15m and above
             break
 bgcolor(inMacro ? attL(macrobgcolor, 1) : na)
 
+// [TIM] important times: seconds of day (New York) and names, parsed once; lines and labels of the last days
+var array<int> tmSecs = array.new<int>()
+var array<string> tmNames = array.new<string>()
+var array<line> tmLines = array.new<line>()
+var array<label> tmLabels = array.new<label>()
+var int tmBar = 0
+if barstate.isfirst and dotimes
+    for e in str.split(timesIn, ",")
+        string t = str.trim(e)
+        if str.length(t) >= 4
+            tmSecs.push(parseSecs(str.substring(t, 0, 4)))
+            tmNames.push(str.trim(str.substring(t, 4)))
+if dotimes and tfsecs <= 900 and time != tmBar
+     and (time >= timenow - (timesdays + 1) * 86400000 or barstate.isrealtime)
+    tmBar := time
+    for [i, s] in tmSecs
+        int d = (s - tsecNY + 86400) % 86400
+        if d < tfsecs
+            int t = time + d * 1000
+            tmLines.push(line.new(t, low, t, high, xloc = xloc.bar_time, extend = extend.both,
+                 color = timescolor, style = line.style_dotted, width = 1))
+            if timeslbl
+                tmLabels.push(label.new(t, high, tmNames.get(i), xloc = xloc.bar_time,
+                     color = transparent, textcolor = timescolor, style = label.style_label_lower_left,
+                     size = size.small))
+    int keepT = time - timesdays * 86400000
+    while tmLines.size() > 0 and tmLines.first().get_x1() < keepT
+        tmLines.shift().delete()
+    while tmLabels.size() > 0 and tmLabels.first().get_x() < keepT
+        tmLabels.shift().delete()
+
 if finalBar and fcok and doflat
     fcDraw()
 
@@ -2780,6 +2837,10 @@ if finalBar and tfok
         for zi in zinfos
             if zi.inside(tsec)
                 sname := zi.name
+                break
+        for ph in phases
+            if ph.inside(tsecNY)
+                sname := sname == "" ? ph.name : sname + " · " + ph.name
                 break
     if domacros
         for m in macros

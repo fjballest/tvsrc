@@ -17,7 +17,8 @@ Every object is placed with `xloc.bar_time`, so lines and labels survive timefra
 | RTHOG | Regular trading hours gap: settlement, open, CE, quadrants, stddevs, with a hint from 15 minutes before the open | 15m or lower |
 | EQH / EQL | Unswept equal highs and lows from the chart timeframe and from daily swings | 1h or lower |
 | Months | High, low and close of the last three months | 1h or lower |
-| Status table | Active session, macro and silver bullet names, object cap warning | 1h or lower |
+| Status table | Active session (and phase), macro and silver bullet names, object cap warning | 1h or lower |
+| Important time lines | Vertical lines at a list of New York times (`dotimes`, off) | 15m or lower |
 | Flat candles | Untaken flat tops and bottoms of m15, h1, h4 (and chart) candles | 4h or lower |
 
 ## Platform setup
@@ -176,7 +177,7 @@ Taken months (`[MON]`): a second `request.security` call on `D` runs `monTaken()
 
 ### Macros and table
 
-Macro, session and silver bullet windows are tested with `inside(tsec)`. During a macro the chart background can be tinted (`domacrobg`, only when the chart timeframe is below 15m), and the table shows the names of the active session, macro and silver bullet, plus a warning when the object cap forced limits.
+Macro, session and silver bullet windows are tested with `inside(tsec)`. The session name is followed by the first phase of `phases` (Premarket, 1st hour, NY lunch, MOC, Final hour) that contains `tsecNY`, the bar time of day in New York, whatever the market ("NY PM · MOC"). With `dokzmac` the macros are named by their window ("macro 09:50-10:10", `kzHmc`). [TIM] Important times (`dotimes`, `timesIn` "HHMM name, ...", New York time, `timesdays`, `timeslbl`): parsed once into `tmSecs` / `tmNames`; on 15m and lower charts, a bar that contains one of the instants (in `tsecNY`) gets a dotted `extend.both` line at the instant (`xloc.bar_time`) and a label; lines and labels older than `timesdays` days are deleted, and `lnTimes` reserves them in the object budget. Ports: Ninja `TimesBar` (drawn at the bar, `Time[0]`, as its session lines), Tradovate `S.tms` drawn on the last bar. During a macro the chart background can be tinted (`domacrobg`, only when the chart timeframe is below 15m), and the table shows the names of the active session, macro and silver bullet, plus a warning when the object cap forced limits.
 
 ## Function reference
 

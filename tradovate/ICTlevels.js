@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 bdbbb1cf915b68ebc7dd228cf6c9de63). Parameter names are the Pine variable names and the
+ *   (md5 1b9d43b7d17caab791e9f867190d0a41). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -89,6 +89,7 @@ const PARAMS = {
     doeqhl: ps.bool(true),
     doflat: ps.bool(true),
     domacrobg: ps.bool(true),
+    dokzmac: ps.bool(true),
     // Time & Settings
     market: ps.enum({ Auto: "Auto", US: "US", EU: "EU" }, "Auto"),
     xoff: ps.number(2, 1, 1),
@@ -236,7 +237,14 @@ const PARAMS = {
     macrobgcolor: ps.color("#000000"),
     macrobgtransp: ps.number(90, 1, 0),
     dosilver: ps.bool(true),
-    silvercolor: ps.color(C_RED)
+    silvercolor: ps.color(C_RED),
+    dotimes: ps.bool(false),
+    timescolor: ps.color("#787B86"),
+    timesIn: ps.text("2000 Asia open, 0000 NYMO, 0200 London open, 0500 London close, 0700 Premarket, "
+        + "0900 Premarket end, 0930 NY open, 1030 1st hour end, 1130 NY lunch, 1330 NYPM, 1500 Final hour, "
+        + "1550 MOC, 1600 Close"),
+    timesdays: ps.number(2, 1, 1),
+    timeslbl: ps.bool(true)
 };
 
 const DEFAULTS = {};
@@ -298,6 +306,29 @@ function dmy(ms, tz) {
 
 function parseSecs(s) {
     return 60 * (60 * parseInt(s.substring(0, 2), 10) + parseInt(s.substring(2, 4), 10));
+}
+
+// HH:MM of minutes of day
+function hmc(m) {
+    const h = Math.floor(m / 60) % 24, mi = m % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (mi < 10 ? "0" : "") + mi;
+}
+
+// hourly :50-:10 macros inside the killzone kz ("HHMM-HHMM"), cut at its edges, named by their window
+function kzMacros(nms, tms, kz) {
+    const ks = parseSecs(kz.substring(0, 4)) / 60;
+    let ke = parseSecs(kz.substring(5, 9)) / 60;
+    if (ke <= ks) {
+        ke += 1440;
+    }
+    for (let h = -1; h <= 23; h++) {
+        const ws = h * 60 + 50;
+        const a = Math.max(ws, ks), b = Math.min(ws + 20, ke);
+        if (a < b) {
+            nms.push("macro " + hmc(a) + "-" + hmc(b));
+            tms.push(hmc(a).replace(":", "") + "-" + hmc(b).replace(":", ""));
+        }
+    }
 }
 
 function mkZoneInfo(name, ival, sty) {
@@ -568,11 +599,11 @@ class ICTlevels {
         const nypmstr = useUS ? "1330-1600" : "1900-2200";
         const premarketstr = P.pmmode === "Manual" ? String(P.pmsession || "0700-0900").replace(/[^0-9-]/g, "")
             : (useUS ? "0700-0900" : "0630-0830");
-        const mNames = useUS ? ["NYpre", "NYAM.1", "NYAM.2", "NYAM.3", "NY.lunch", "NYPM", "NYLast", "MOC",
+        let mNames = useUS ? ["NYpre", "NYAM.1", "NYAM.2", "NYAM.3", "NY.lunch", "NYPM", "NYLast", "MOC",
             "LDN.1", "LDN.2"]
             : ["Dax7", "Dax8", "DaxOpen", "Dax10", "Dax11", "DaxTapas", "Dax17", "NYopen", "Dax19", "DaxLunch"];
-        const mTimes = useUS ? ["0740-0810", "0850-0910", "0950-1010", "1050-1110", "1150-1210", "1310-1340",
-            "1515-1530", "1545-1600", "0230-0300", "0403-0430"]
+        let mTimes = useUS ? ["0740-0810", "0850-0910", "0950-1010", "1050-1110", "1150-1210", "1310-1340",
+            "1515-1530", "1550-1600", "0230-0300", "0403-0430"]
             : ["0700-0710", "0750-0810", "0850-0910", "0955-1010", "1050-1110", "1245-1310", "1650-1710",
                 "1515-1540", "1850-1910", "1350-1410"];
         const sbTimes = useUS ? ["0300-0400", "1000-1100", "1400-1500"] : ["1000-1100"];
@@ -610,6 +641,14 @@ class ICTlevels {
                 C.zi[z.name] = z;
             }
         }
+        // hourly :50-:10 macros inside the killzones (ICTScalp time filter): replace the list
+        if (P.dokzmac) {
+            mNames = [];
+            mTimes = [];
+            for (const kz of [londonstr, nyamstr, nypmstr]) {
+                kzMacros(mNames, mTimes, kz);
+            }
+        }
         C.macros = [];
         for (let k = 0; k < mNames.length; k++) {
             const m = mkZoneInfo(mNames[k], mTimes[k]);
@@ -618,6 +657,21 @@ class ICTlevels {
             }
         }
         C.sbs = sbTimes.map(s => mkZoneInfo("S.Bullet", s));
+        // [SES] phases inside (or between) the sessions, New York time, shown after the session name
+        // ("NY PM · MOC"); the first one that contains the time is used
+        C.phases = [mkZoneInfo("Premarket", useUS ? premarketstr : "0700-0900"), mkZoneInfo("1st hour", "0930-1030"),
+            mkZoneInfo("NY lunch", "1130-1330"), mkZoneInfo("MOC", "1550-1600"), mkZoneInfo("Final hour", "1500-1600")]
+            .filter(z => z);
+        // [TIM] important times: seconds of day (New York) and names
+        C.tms = [];
+        if (P.dotimes) {
+            for (const e of String(P.timesIn || "").split(",")) {
+                const x = e.trim();
+                if (/^[0-9]{4}/.test(x)) {
+                    C.tms.push({ s: parseSecs(x.substring(0, 4)), nm: x.substring(4).trim() });
+                }
+            }
+        }
         C.gapStartSec = parseSecs(gapstr.substring(0, 4));
         C.gapEndSec = parseSecs(gapstr.substring(5, 9));
         C.nsesEff = Math.min(P.nses, 40);
@@ -654,6 +708,7 @@ class ICTlevels {
             // [FC] flat candles: untaken { p, i0, i1, sec, nm, top }, taken kept { p, i0, i1, top }, and the
             // m15 / h1 / h4 candles being built { key, o, h, l, c, i0, i1 } by seconds
             fcs: [], fcTaken: [], fcb: {},
+            tms: [],          // [TIM] important times drawn: { x, t, h, nm }, oldest first
             hist: [],         // last bars: { h, l }
             // [LVL] candles of max(15m, chart timeframe): number of the current one and the last six (high, low,
             // open, close, first bar), average range of the completed ones (EMA)
@@ -1205,6 +1260,22 @@ class ICTlevels {
         }
 
         S.prev = { t, o: open, h: high, l: low, c: close, tsec, dow, mktEnds, i, flW: flWmax, uw: flUw, lw: flLw };
+
+        // ---------------- [TIM] important times inside this bar (New York time), the last days kept
+        if (P.dotimes && tfsecs <= 900 && C.tms.length > 0) {
+            const q = tzParts(t, "America/New_York");
+            const ny = q.h * 3600 + q.mi * 60 + q.s;
+            for (const tm of C.tms) {
+                const dd = (tm.s - ny + DAY) % DAY;
+                if (dd < tfsecs) {
+                    S.tms.push({ x: i + dd / tfsecs, t: t + dd * 1000, h: high, nm: tm.nm });
+                }
+            }
+            const keep = t - P.timesdays * 86400000;
+            while (S.tms.length > 0 && S.tms[0].t < keep) {
+                S.tms.shift();
+            }
+        }
 
         // ---------------- per-bar output: macro background
         const local = [];
@@ -1861,12 +1932,28 @@ class ICTlevels {
             });
         }
 
+        // ---- [TIM] important time lines and their names
+        for (const tm of c.tfsecs <= 900 ? S.tms : []) {
+            G.vline(tm.x, P.timescolor, "dotted", 1);
+            if (P.timeslbl) {
+                G.text(tm.x, tm.h, tm.nm, P.timescolor, 11);
+            }
+        }
+
         // ---- table (top right of the chart)
         let sname = "", mname = "", bname = "";
         if (P.dozones) {
             for (const zi of C.zinfos) {
                 if (inside(zi, c.tsec)) {
                     sname = zi.name;
+                    break;
+                }
+            }
+            const q = tzParts(c.t, "America/New_York");
+            const ny = q.h * 3600 + q.mi * 60 + q.s;
+            for (const ph of C.phases) {
+                if (inside(ph, ny)) {
+                    sname = sname ? sname + " · " + ph.name : ph.name;
                     break;
                 }
             }
