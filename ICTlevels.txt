@@ -403,7 +403,7 @@ color silvercolor = input.color(color.red, "", group = GRP_MAIN, inline = "sb")
 
 // [TIM] important times: a vertical line at each one (tmList, New York time), on m15 and lower charts
 const string G_TIM = "Important Times"
-string timessty = getstyle(input.string("dotted", "lines", options = ["solid", "dashed", "dotted"],
+string timessty = getstyle(input.string("dashed", "lines", options = ["solid", "dashed", "dotted"],
      group = G_TIM, inline = "tim"))
 int timeswid = input.int(1, "", options = [1, 2, 3], group = G_TIM, inline = "tim")
 color timescolor = input.color(color.gray, "", group = G_TIM, inline = "tim")

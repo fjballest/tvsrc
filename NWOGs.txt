@@ -258,7 +258,7 @@ color silvercolor = color.red
 
 // [TIM] important times: a vertical line at each one (tmList, New York time), on m15 and lower charts
 const string G_TIM = "Important Times"
-string timessty = getstyle("dotted")
+string timessty = getstyle("dashed")
 int timeswid = 1
 color timescolor = color.gray
 bool timeslbl = true

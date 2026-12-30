@@ -604,7 +604,7 @@ The switch is "Important time lines (m15 or less)" in Enable / Filter (off by de
 
 | Label in dialog | Default | What it does |
 | --- | --- | --- |
-| lines (style, width, color) | dotted, 1, gray | Style, width and color of the vertical lines and their labels. |
+| lines (style, width, color) | dashed, 1, gray | Style, width and color of the vertical lines and their labels. |
 | Labels | on | The name of each time next to its line, at the high (or low) of the bar before it. |
 | days kept | 2 | Days of lines kept (1 to 10). |
 

@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 4a2b9d45cab1376638da10d55b87d641). Parameter names are the Pine variable names and the
+ *   (md5 fd13823bd6feb1078f9b0f8019d50939). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -240,7 +240,7 @@ const PARAMS = {
     dosilver: ps.bool(true),
     silvercolor: ps.color(C_RED),
     // Important Times
-    timessty: ps.enum(STYLES, "dotted"),
+    timessty: ps.enum(STYLES, "dashed"),
     timeswid: ps.number(1, 1, 1),
     timescolor: ps.color("#787B86"),
     timeslbl: ps.bool(true),
