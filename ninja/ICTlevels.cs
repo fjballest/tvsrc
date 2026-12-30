@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 cbf491e53bab8d66b6785eb479fc6614),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 125eedfaeafbf9fa6978f85074888f09),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -522,7 +522,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				ZoneSize = ICTlevelsTextSize.Large;
 				DoMacros = true;
 				MacroColor = PineOrange;
-				MacroSize = ICTlevelsTextSize.Large;
+				MacroSize = ICTlevelsTextSize.Normal;
 				DoMacroBg = true;
 				MacroBgColor = Rgb(54, 58, 69, 25);
 				DoSilver = true;
@@ -1567,10 +1567,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 				RemoveDrawObject(tmDrawn.Dequeue().Key);
 		}
 
-		// HH:MM of minutes of day
-		private static string Hmc(int m)
+		// HHMM of minutes of day
+		private static string Hm(int m)
 		{
-			return ((m / 60) % 24).ToString("00") + ":" + (m % 60).ToString("00");
+			return ((m / 60) % 24).ToString("00") + (m % 60).ToString("00");
 		}
 
 		// hourly :50-:10 macros inside the killzone kz ("HHMM-HHMM"), cut at its edges, named by their window
@@ -1585,8 +1585,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 				int a = Math.Max(ws, ks), b = Math.Min(ws + 20, ke);
 				if (a < b)
 				{
-					nms.Add("macro " + Hmc(a) + "-" + Hmc(b));
-					tms.Add(Hmc(a).Replace(":", "") + "-" + Hmc(b).Replace(":", ""));
+					nms.Add("MCR:" + Hm(a) + "-" + Hm(b));
+					tms.Add(Hm(a) + "-" + Hm(b));
 				}
 			}
 		}

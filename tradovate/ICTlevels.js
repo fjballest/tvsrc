@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 cbf491e53bab8d66b6785eb479fc6614). Parameter names are the Pine variable names and the
+ *   (md5 125eedfaeafbf9fa6978f85074888f09). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -236,7 +236,7 @@ const PARAMS = {
     zonesize: ps.enum(SIZES, "large"),
     domacros: ps.bool(true),
     macrocolor: ps.color(C_ORANGE),
-    macrosize: ps.enum(SIZES, "large"),
+    macrosize: ps.enum(SIZES, "normal"),
     macrobgcolor: ps.color("#000000"),
     macrobgtransp: ps.number(90, 1, 0),
     dosilver: ps.bool(true),
@@ -309,10 +309,10 @@ function parseSecs(s) {
     return 60 * (60 * parseInt(s.substring(0, 2), 10) + parseInt(s.substring(2, 4), 10));
 }
 
-// HH:MM of minutes of day
-function hmc(m) {
+// HHMM of minutes of day
+function hm(m) {
     const h = Math.floor(m / 60) % 24, mi = m % 60;
-    return (h < 10 ? "0" : "") + h + ":" + (mi < 10 ? "0" : "") + mi;
+    return (h < 10 ? "0" : "") + h + (mi < 10 ? "0" : "") + mi;
 }
 
 // hourly :50-:10 macros inside the killzone kz ("HHMM-HHMM"), cut at its edges, named by their window
@@ -326,8 +326,8 @@ function kzMacros(nms, tms, kz) {
         const ws = h * 60 + 50;
         const a = Math.max(ws, ks), b = Math.min(ws + 20, ke);
         if (a < b) {
-            nms.push("macro " + hmc(a) + "-" + hmc(b));
-            tms.push(hmc(a).replace(":", "") + "-" + hmc(b).replace(":", ""));
+            nms.push("MCR:" + hm(a) + "-" + hm(b));
+            tms.push(hm(a) + "-" + hm(b));
         }
     }
 }

@@ -69,7 +69,7 @@ All times below are in the script's time zone: New York for US, Madrid for EU. W
 | Premarket range (Auto) | 07:00-09:00 | 06:30-08:30 |
 | Silver bullet | 03:00-04:00, 10:00-11:00 and 14:00-15:00 | 10:00-11:00 |
 
-By default ("Macros: hourly :50-:10 inside the killzones", on) the macros are :50 to :10 of every hour inside the London, NY AM and NY PM killzones, cut at their edges, and each one is named by its window, for example "macro 09:50-10:10" or "macro 15:50-16:00". With that switch off, the macros are ten fixed windows per market:
+By default ("Macros: hourly :50-:10 inside the killzones", on) the macros are :50 to :10 of every hour inside the London, NY AM and NY PM killzones, cut at their edges, and each one is named by its window, for example "MCR:0950-1010" or "MCR:1550-1600". With that switch off, the macros are ten fixed windows per market:
 
 | # | US macro | US time | EU macro | EU time |
 | --- | --- | --- | --- | --- |
@@ -297,7 +297,7 @@ A small table at the top right of the chart, updated on the last bar:
 | Row | Content | Default color |
 | --- | --- | --- |
 | 1 | Name of the active session: Asia, London, NY AM or NY PM, followed by its phase when there is one (below), for example "NY AM · 1st hour" | blue |
-| 2 | Name of the active macro (section 3), for example "macro 09:50-10:10" | orange |
+| 2 | Name of the active macro (section 3), for example "MCR:0950-1010" | orange |
 | 3 | "S.Bullet" during a silver bullet window | red |
 | 4 | "object cap: N days" when the object budget reduced a count (small, orange) | orange |
 
@@ -595,7 +595,7 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | (no label, size) | large | Text size of the session name. |
 | Show current macro name | on | Shows the active macro name in the table. |
 | (no label, color) | orange | Text color of the macro name. |
-| (no label, size) | large | Text size of the macro name. |
+| (no label, size) | normal | Text size of the macro name. |
 | Macro background | black, 90% transparent | Background tint color for "Flag macros". |
 | Show active silver bullet | on | Shows "S.Bullet" in the table during a silver bullet window. |
 | (no label, color) | red | Text color of the silver bullet note. |

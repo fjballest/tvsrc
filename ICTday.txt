@@ -329,7 +329,7 @@ string zonesize = input.string("large", "", options = ["tiny", "small", "normal"
 bool domacros = input.bool(true, "Show current macro name", group = GRP_MAIN, inline = "macro",
      tooltip = "macro name during macro time on the top right")
 color macrocolor = input.color(color.orange, "", group = GRP_MAIN, inline = "macro")
-string macrosize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"],
+string macrosize = input.string("normal", "", options = ["tiny", "small", "normal", "large", "huge"],
      group = GRP_MAIN, inline = "macro")
 color macrobgcolor = input.color(color.new(color.black, 90), "Macro background", group = GRP_MAIN)
 bool dosilver = input.bool(true, "Show active silver bullet", group = GRP_MAIN, inline = "sb",
@@ -421,10 +421,6 @@ kzHm(int m) =>
     int h = int(m / 60) % 24
     int mi = m % 60
     (h < 10 ? "0" : "") + str.tostring(h) + (mi < 10 ? "0" : "") + str.tostring(mi)
-// HH:MM
-kzHmc(int m) =>
-    string s = kzHm(m)
-    str.substring(s, 0, 2) + ":" + str.substring(s, 2, 4)
 kzMacros(array<string> nms, array<string> tms, string kz, string nm) =>
     int ks = kzMin(str.substring(kz, 0, 4))
     int ke = kzMin(str.substring(kz, 5, 9))
@@ -435,7 +431,7 @@ kzMacros(array<string> nms, array<string> tms, string kz, string nm) =>
         int a = math.max(ws, ks)
         int b = math.min(ws + 20, ke)
         if a < b
-            nms.push("macro " + kzHmc(a) + "-" + kzHmc(b))
+            nms.push("MCR:" + kzHm(a) + "-" + kzHm(b))
             tms.push(kzHm(a) + "-" + kzHm(b))
 if dokzmac and barstate.isfirst
     mNames.clear()
