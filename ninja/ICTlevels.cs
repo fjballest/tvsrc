@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 1b9d43b7d17caab791e9f867190d0a41),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 4a2b9d45cab1376638da10d55b87d641),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -527,10 +527,9 @@ namespace NinjaTrader.NinjaScript.Indicators
 				SilverColor = PineRed;
 				DoKzMacros = true;
 				DoTimes = false;
+				TimesStyle = DashStyleHelper.Dot;
+				TimesWidth = 1;
 				TimesColor = PineGray;
-				TimesList = "2000 Asia open, 0000 NYMO, 0200 London open, 0500 London close, 0700 Premarket, "
-					+ "0900 Premarket end, 0930 NY open, 1030 1st hour end, 1130 NY lunch, 1330 NYPM, 1500 Final hour, "
-					+ "1550 MOC, 1600 Close";
 				TimesDays = 2;
 				TimesLabels = true;
 			}
@@ -635,6 +634,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 			string[] mTimes = useUS
 				? new[] { "0740-0810", "0850-0910", "0950-1010", "1050-1110", "1150-1210", "1310-1340", "1515-1530", "1550-1600", "0230-0300", "0403-0430" }
 				: new[] { "0700-0710", "0750-0810", "0850-0910", "0955-1010", "1050-1110", "1245-1310", "1650-1710", "1515-1540", "1850-1910", "1350-1410" };
+			// [TIM] important times, New York time on every market (a line at each one, DoTimes)
+			string[] tmList = { "2000 Asia open", "0000 NYMO", "0200 London open", "0500 London close",
+				"0700 Premarket", "0900 Premarket end", "0930 NY open", "1030 1st hour end", "1130 NY lunch", "1330 NYPM",
+				"1500 Final hour", "1550 MOC", "1600 Close" };
 			string[] sbTimes = useUS ? new[] { "0300-0400", "1000-1100", "1400-1500" } : new[] { "1000-1100" };
 			// hourly :50-:10 macros inside the killzones (ICTScalp time filter): replace the list
 			if (DoKzMacros)
@@ -664,15 +667,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 			tmSecs = new List<int>();
 			tmNames = new List<string>();
 			tmDrawn = new Queue<KeyValuePair<string, DateTime>>();
-			if (DoTimes && TimesList != null)
-				foreach (string e in TimesList.Split(','))
+			foreach (string e in tmList)
 				{
-					string t = e.Trim();
-					int ts = t.Length >= 4 ? ParseSecs(t.Substring(0, 4)) : -1;
-					if (ts < 0)
-						continue;
-					tmSecs.Add(ts);
-					tmNames.Add(t.Substring(4).Trim());
+					tmSecs.Add(ParseSecs(e.Substring(0, 4)));
+					tmNames.Add(e.Substring(5));
 				}
 			sbs = new List<ZI>();
 			foreach (string s in sbTimes)
@@ -1547,12 +1545,16 @@ namespace NinjaTrader.NinjaScript.Indicators
 				if (d >= tfsecs)
 					continue;
 				string tag = TagPfx + "tm" + i + "_" + Time[0].Ticks;
-				Draw.VerticalLine(this, tag, Time[0], TimesColor, DashStyleHelper.Dot, 1);
+				Draw.VerticalLine(this, tag, Time[0], TimesColor, TimesStyle, TimesWidth);
 				tmDrawn.Enqueue(new KeyValuePair<string, DateTime>(tag, Time[0]));
 				if (TimesLabels)
 				{
-					Draw.Text(this, tag + "l", false, tmNames[i], Time[0], High[0], 12, TimesColor, fTimes,
-						TextAlignment.Left, Brushes.Transparent, Brushes.Transparent, 0);
+					// at the previous bar's high, text above, or at its low, text below: the side the bar opened
+					// farther from, to keep it off the candles at the line
+					double ph = CurrentBar > 0 ? High[1] : High[0], pl = CurrentBar > 0 ? Low[1] : Low[0];
+					bool up = Open[0] - pl <= ph - Open[0];
+					Draw.Text(this, tag + "l", false, tmNames[i], Time[0], up ? ph : pl, up ? 10 : -10, TimesColor,
+						fTimes, TextAlignment.Left, Brushes.Transparent, Brushes.Transparent, 0);
 					tmDrawn.Enqueue(new KeyValuePair<string, DateTime>(tag + "l", Time[0]));
 				}
 			}
@@ -1595,6 +1597,16 @@ namespace NinjaTrader.NinjaScript.Indicators
 				int ny = (int)ToZone(barTz, targetTz, nyTz).TimeOfDay.TotalSeconds;
 				foreach (ZI ph in phases)
 					if (ph.Inside(ny)) { sname = sname.Length == 0 ? ph.name : sname + " · " + ph.name; break; }
+				// no session: the name of the last important time ("NYMO", "London close")
+				if (sname.Length == 0)
+				{
+					int best = 86400;
+					for (int i = 0; i < tmSecs.Count; i++)
+					{
+						int d = (ny - tmSecs[i] + 86400) % 86400;
+						if (d < best) { best = d; sname = tmNames[i]; }
+					}
+				}
 			}
 			string mname = string.Empty;
 			if (DoMacros)
@@ -4381,12 +4393,21 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public bool DoKzMacros { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Important time lines (m15 or less)", GroupName = "Macros and Events", Order = 909, Description = "A vertical line, with its name, at each of the times below (New York time, also on DAX charts), on 15m and lower charts.")]
+		[Display(Name = "Important time lines (m15 or less)", GroupName = "Enable / Filter", Order = 13, Description = "A vertical line, with its name, at each important time (New York time, also on DAX charts): Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, 1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and lower charts. Settings in Important Times.")]
 		public bool DoTimes { get; set; }
 
 		[NinjaScriptProperty]
+		[Display(Name = "line style", GroupName = "Important Times", Order = 950)]
+		public DashStyleHelper TimesStyle { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(1, 3)]
+		[Display(Name = "line width", GroupName = "Important Times", Order = 951)]
+		public int TimesWidth { get; set; }
+
+		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "important time color", GroupName = "Macros and Events", Order = 910)]
+		[Display(Name = "line color", GroupName = "Important Times", Order = 952)]
 		public Brush TimesColor { get; set; }
 
 		[Browsable(false)]
@@ -4397,17 +4418,13 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
-		[Display(Name = "times", GroupName = "Macros and Events", Order = 911, Description = "Comma separated list of HHMM name, New York time")]
-		public string TimesList { get; set; }
+		[Display(Name = "Labels", GroupName = "Important Times", Order = 953, Description = "The name of each time next to its line, at the high (or low) of the bar before it, to keep it off the candles at the line")]
+		public bool TimesLabels { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 10)]
-		[Display(Name = "important times: days kept", GroupName = "Macros and Events", Order = 912)]
+		[Display(Name = "days kept", GroupName = "Important Times", Order = 954)]
 		public int TimesDays { get; set; }
-
-		[NinjaScriptProperty]
-		[Display(Name = "important times: names", GroupName = "Macros and Events", Order = 913)]
-		public bool TimesLabels { get; set; }
 
 		[NinjaScriptProperty]
 		[Display(Name = "Show active silver bullet", GroupName = "Macros and Events", Order = 907)]

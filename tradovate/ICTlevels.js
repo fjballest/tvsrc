@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 1b9d43b7d17caab791e9f867190d0a41). Parameter names are the Pine variable names and the
+ *   (md5 4a2b9d45cab1376638da10d55b87d641). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -90,6 +90,7 @@ const PARAMS = {
     doflat: ps.bool(true),
     domacrobg: ps.bool(true),
     dokzmac: ps.bool(true),
+    dotimes: ps.bool(false),
     // Time & Settings
     market: ps.enum({ Auto: "Auto", US: "US", EU: "EU" }, "Auto"),
     xoff: ps.number(2, 1, 1),
@@ -238,13 +239,12 @@ const PARAMS = {
     macrobgtransp: ps.number(90, 1, 0),
     dosilver: ps.bool(true),
     silvercolor: ps.color(C_RED),
-    dotimes: ps.bool(false),
+    // Important Times
+    timessty: ps.enum(STYLES, "dotted"),
+    timeswid: ps.number(1, 1, 1),
     timescolor: ps.color("#787B86"),
-    timesIn: ps.text("2000 Asia open, 0000 NYMO, 0200 London open, 0500 London close, 0700 Premarket, "
-        + "0900 Premarket end, 0930 NY open, 1030 1st hour end, 1130 NY lunch, 1330 NYPM, 1500 Final hour, "
-        + "1550 MOC, 1600 Close"),
-    timesdays: ps.number(2, 1, 1),
-    timeslbl: ps.bool(true)
+    timeslbl: ps.bool(true),
+    timesdays: ps.number(2, 1, 1)
 };
 
 const DEFAULTS = {};
@@ -606,6 +606,10 @@ class ICTlevels {
             "1515-1530", "1550-1600", "0230-0300", "0403-0430"]
             : ["0700-0710", "0750-0810", "0850-0910", "0955-1010", "1050-1110", "1245-1310", "1650-1710",
                 "1515-1540", "1850-1910", "1350-1410"];
+        // [TIM] important times, New York time on every market (a line at each one, dotimes)
+        const tmList = ["2000 Asia open", "0000 NYMO", "0200 London open", "0500 London close", "0700 Premarket",
+            "0900 Premarket end", "0930 NY open", "1030 1st hour end", "1130 NY lunch", "1330 NYPM", "1500 Final hour",
+            "1550 MOC", "1600 Close"];
         const sbTimes = useUS ? ["0300-0400", "1000-1100", "1400-1500"] : ["1000-1100"];
 
         // styles: { sty, wid, col, op } (op: fill opacity for rectangles)
@@ -663,15 +667,7 @@ class ICTlevels {
             mkZoneInfo("NY lunch", "1130-1330"), mkZoneInfo("MOC", "1550-1600"), mkZoneInfo("Final hour", "1500-1600")]
             .filter(z => z);
         // [TIM] important times: seconds of day (New York) and names
-        C.tms = [];
-        if (P.dotimes) {
-            for (const e of String(P.timesIn || "").split(",")) {
-                const x = e.trim();
-                if (/^[0-9]{4}/.test(x)) {
-                    C.tms.push({ s: parseSecs(x.substring(0, 4)), nm: x.substring(4).trim() });
-                }
-            }
-        }
+        C.tms = tmList.map(e => ({ s: parseSecs(e.substring(0, 4)), nm: e.substring(5) }));
         C.gapStartSec = parseSecs(gapstr.substring(0, 4));
         C.gapEndSec = parseSecs(gapstr.substring(5, 9));
         C.nsesEff = Math.min(P.nses, 40);
@@ -1262,13 +1258,17 @@ class ICTlevels {
         S.prev = { t, o: open, h: high, l: low, c: close, tsec, dow, mktEnds, i, flW: flWmax, uw: flUw, lw: flLw };
 
         // ---------------- [TIM] important times inside this bar (New York time), the last days kept
-        if (P.dotimes && tfsecs <= 900 && C.tms.length > 0) {
+        if (P.dotimes && tfsecs <= 900) {
             const q = tzParts(t, "America/New_York");
             const ny = q.h * 3600 + q.mi * 60 + q.s;
+            // the label at the previous bar's high, text above, or at its low, text below: the side the bar
+            // opened farther from, to keep it off the candles at the line
+            const ph = pv ? pv.h : high, pl = pv ? pv.l : low;
+            const up = open - pl <= ph - open;
             for (const tm of C.tms) {
                 const dd = (tm.s - ny + DAY) % DAY;
                 if (dd < tfsecs) {
-                    S.tms.push({ x: i + dd / tfsecs, t: t + dd * 1000, h: high, nm: tm.nm });
+                    S.tms.push({ x: i + dd / tfsecs, t: t + dd * 1000, y: up ? ph : pl, up, nm: tm.nm });
                 }
             }
             const keep = t - P.timesdays * 86400000;
@@ -1934,9 +1934,9 @@ class ICTlevels {
 
         // ---- [TIM] important time lines and their names
         for (const tm of c.tfsecs <= 900 ? S.tms : []) {
-            G.vline(tm.x, P.timescolor, "dotted", 1);
+            G.vline(tm.x, P.timescolor, P.timessty, P.timeswid);
             if (P.timeslbl) {
-                G.text(tm.x, tm.h, tm.nm, P.timescolor, 11);
+                G.text(tm.x, tm.y, tm.nm, P.timescolor, 11).align = tm.up ? "rightAbove" : "rightBelow";
             }
         }
 
@@ -1955,6 +1955,17 @@ class ICTlevels {
                 if (inside(ph, ny)) {
                     sname = sname ? sname + " · " + ph.name : ph.name;
                     break;
+                }
+            }
+            // no session: the name of the last important time ("NYMO", "London close")
+            if (!sname) {
+                let best = DAY;
+                for (const tm of C.tms) {
+                    const d = (ny - tm.s + DAY) % DAY;
+                    if (d < best) {
+                        best = d;
+                        sname = tm.nm;
+                    }
                 }
             }
         }
@@ -2614,7 +2625,7 @@ class Gfx {
                 point: { x: op(du(t.x), "+", px(4)), y: du(t.y) },
                 text: t.text,
                 style: t.style,
-                textAlignment: "rightMiddle",
+                textAlignment: t.align || "rightMiddle",
                 global: true
             });
         }

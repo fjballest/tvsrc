@@ -301,7 +301,7 @@ A small table at the top right of the chart, updated on the last bar:
 | 3 | "S.Bullet" during a silver bullet window | red |
 | 4 | "object cap: N days" when the object budget reduced a count (small, orange) | orange |
 
-Rows are empty when nothing is active.
+Rows are empty when nothing is active, except the session row: outside the sessions and phases it shows the name of the last important time (below), for example "NYMO" from 00:00 to 02:00 or "London close" from 05:00 to 07:00.
 
 The phases are New York times, on every market (the first one that applies is shown):
 
@@ -313,7 +313,7 @@ The phases are New York times, on every market (the first one that applies is sh
 | MOC (murder on close) | 15:50-16:00 |
 | Final hour | 15:00-15:50 |
 
-**Important time lines** ("Important time lines (m15 or less)" in Macros and Events, off by default) draw a dotted vertical line, with its name, at each time of a list, on 15m and lower charts, for the last days ("days kept", 2 by default). The list is New York time, also on DAX charts; a time inside a bar (for example 15:50 on a 15m chart) is drawn at its instant. The default list:
+**Important time lines** ("Important time lines (m15 or less)" in Enable / Filter, off by default; settings in Important Times, section 5.12) draw a vertical line, with its name, at each of these times, on 15m and lower charts, for the last days ("days kept", 2 by default). The times are New York time, also on DAX charts; a time inside a bar (for example 15:50 on a 15m chart) is drawn at its instant. The name goes at the high of the bar before the line (text above), or at its low (text below) when the bar opened nearer its high, to keep it off the candles at the line. The times (built in, not a setting):
 
 | Time | Name |
 | --- | --- |
@@ -329,8 +329,6 @@ The phases are New York times, on every market (the first one that applies is sh
 | 15:00 | Final hour |
 | 15:50 | MOC |
 | 16:00 | Close |
-
-Edit the "times" text to change it: a comma separated list of "HHMM name".
 
 Optionally ("Flag macros" in Enable / Filter, on by default) the chart background is tinted during every macro window, on all bars, so you can see past macros on the chart. The tint is only drawn on charts below 15m; on 15m and above the macros are shorter than a bar.
 
@@ -395,6 +393,7 @@ The first group: one switch per feature, so you can turn features on and off wit
 | RTHOGs (up to 15m) | on | Draws regular trading hours opening gaps (15m or lower charts). |
 | PMKT range (m5 or less) | on | Draws the premarket range on 5m or lower charts. |
 | Flag macros | on | Tints the chart background during every macro window (charts below 15m only). The color is in Macros and Events. |
+| Important time lines (m15 or less) | off | Vertical lines at the important times (section 4.12); settings in Important Times. |
 | Macros: hourly :50-:10 inside the killzones | on | The macros are :50 to :10 of every hour inside the London, NY AM and NY PM killzones, named by their window. Off: the classic list (section 3). |
 
 Attenuation dims the drawings without changing their settings. Drawings have three ranks:
@@ -598,11 +597,16 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | Macro background | black, 90% transparent | Background tint color for "Flag macros". |
 | Show active silver bullet | on | Shows "S.Bullet" in the table during a silver bullet window. |
 | (no label, color) | red | Text color of the silver bullet note. |
-| Important time lines (m15 or less) | off | Vertical lines at the important times (section 4.12). |
-| (no label, color) | gray | Color of the lines and their names. |
-| times | Asia open ... Close | Comma separated list of "HHMM name", New York time. |
+
+### 5.12 Important Times
+
+The switch is "Important time lines (m15 or less)" in Enable / Filter (off by default); the times are built in (section 4.12).
+
+| Label in dialog | Default | What it does |
+| --- | --- | --- |
+| lines (style, width, color) | dotted, 1, gray | Style, width and color of the vertical lines and their labels. |
+| Labels | on | The name of each time next to its line, at the high (or low) of the bar before it. |
 | days kept | 2 | Days of lines kept (1 to 10). |
-| names | on | Name next to each line. |
 
 ## 6. Alerts
 

@@ -78,6 +78,7 @@ bool dopremarket = input.bool(true, "PMKT range (m5 or less)", group = G_EN, inl
      + "stddevs. Needs a chart timeframe of 5m or lower.")
 bool domacrobg = false
 bool dokzmac = false
+bool dotimes = false
 
 const string G_LOCATION = "Time & Settings"
 string TZ = input.string("Auto", "Zone: US / EU / Auto", options = ["Auto", "US", "EU"],
@@ -294,12 +295,14 @@ color macrocolor = color.orange
 color macrobgcolor = color.new(color.black, 90)
 bool dosilver = false
 color silvercolor = color.red
-// [TIM] important times: a vertical line at each time of the list, New York time, on m15 and lower charts
-bool dotimes = false
+
+// [TIM] important times: a vertical line at each one (tmList, New York time), on m15 and lower charts
+const string G_TIM = "Important Times"
+string timessty = getstyle("dotted")
+int timeswid = 1
 color timescolor = color.gray
-string timesIn = "2000 Asia open, 0000 NYMO, 0200 London open, 0500 London close, " + "0700 Premarket, 0900 Premarket end, 0930 NY open, 1030 1st hour end, 1130 NY lunch, 1330 NYPM, " + "1500 Final hour, 1550 MOC, 1600 Close"
-int timesdays = 2
 bool timeslbl = true
+int timesdays = 2
 
 // [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
 // factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
@@ -357,6 +360,10 @@ string gapstr = useUS ? "1700-1800" : "2300-0000"
 string premarketstr = pmmode == "Manual" ? pmsession
      : (useUS ? "0700-0900" : "0630-0830")
 
+// [TIM] important times, New York time on every market (a line at each one, dotimes)
+var array<string> tmList = array.from("2000 Asia open", "0000 NYMO", "0200 London open", "0500 London close",
+     "0700 Premarket", "0900 Premarket end", "0930 NY open", "1030 1st hour end", "1130 NY lunch", "1330 NYPM",
+     "1500 Final hour", "1550 MOC", "1600 Close")
 
 // time of day in seconds in the script timezone (bar open) and a few derived series
 int tsec = hour(time, tz) * 3600 + minute(time, tz) * 60 + second(time, tz)
@@ -392,7 +399,7 @@ int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
 int lnYday = doyday ? 4 : 0
-int lnTimes = dotimes and tfsecs <= 900 ? timesdays * str.split(timesIn, ",").size() : 0
+int lnTimes = dotimes and tfsecs <= 900 ? timesdays * tmList.size() : 0
 int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + lnFc + 10
      + lnTimes
 int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + lbFc + 10
