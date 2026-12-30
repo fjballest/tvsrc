@@ -32,23 +32,37 @@ const string G_TF = "Timeframes"
 bool on1 = input.bool(false, "HTF 1", group = G_TF, inline = "t1")
 string tf1 = input.timeframe("5", "", group = G_TF, inline = "t1")
 int n1 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t1")
+bool bo1 = input.bool(false, "OHLC", group = G_TF, inline = "t1")
+bool bl1 = input.bool(false, "levels", group = G_TF, inline = "t1")
 bool on2 = input.bool(false, "HTF 2", group = G_TF, inline = "t2")
 string tf2 = input.timeframe("15", "", group = G_TF, inline = "t2")
 int n2 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t2")
+bool bo2 = input.bool(false, "OHLC", group = G_TF, inline = "t2")
+bool bl2 = input.bool(false, "levels", group = G_TF, inline = "t2")
 bool on3 = input.bool(false, "HTF 3", group = G_TF, inline = "t3")
 string tf3 = input.timeframe("60", "", group = G_TF, inline = "t3")
 int n3 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t3")
+bool bo3 = input.bool(false, "OHLC", group = G_TF, inline = "t3")
+bool bl3 = input.bool(false, "levels", group = G_TF, inline = "t3")
 bool on4 = input.bool(true, "HTF 4", group = G_TF, inline = "t4")
 string tf4 = input.timeframe("240", "", group = G_TF, inline = "t4")
 int n4 = input.int(5, "", minval = 1, maxval = 20, group = G_TF, inline = "t4")
+bool bo4 = input.bool(false, "OHLC", group = G_TF, inline = "t4")
+bool bl4 = input.bool(false, "levels", group = G_TF, inline = "t4")
 bool on5 = input.bool(true, "HTF 5", group = G_TF, inline = "t5")
 string tf5 = input.timeframe("D", "", group = G_TF, inline = "t5")
 int n5 = input.int(5, "", minval = 1, maxval = 20, group = G_TF, inline = "t5")
+bool bo5 = input.bool(false, "OHLC", group = G_TF, inline = "t5")
+bool bl5 = input.bool(false, "levels", group = G_TF, inline = "t5")
 bool on6 = input.bool(false, "HTF 6", group = G_TF, inline = "t6")
-string tf6 = input.timeframe("W", "", group = G_TF, inline = "t6",
-     tooltip = "Each ticked timeframe is drawn with this many candles, the live one included. Only "
-     + "timeframes above the chart timeframe are used.")
+string tf6 = input.timeframe("W", "", group = G_TF, inline = "t6")
 int n6 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t6")
+bool bo6 = input.bool(false, "OHLC", group = G_TF, inline = "t6")
+bool bl6 = input.bool(false, "levels", group = G_TF, inline = "t6",
+     tooltip = "Each ticked timeframe is drawn with this many candles, the live one included. Only timeframes "
+     + "above the chart timeframe are used. OHLC and levels mark back over the last chart candles (see Lines "
+     + "near the last candle) the open, high, low and close of the last closed candle of the timeframe, and its "
+     + "live levels (FVG / IFVG hi, lo and CE, wick CEs, candle OTE and MT).")
 int nnext = input.int(6, "Limit to next HTFs only", minval = 1, maxval = 6, group = G_TF,
      tooltip = "Only the first this many ticked timeframes above the chart timeframe are drawn")
 
@@ -119,11 +133,11 @@ bool docmt = input.bool(true, "candle MT", group = G_OTE, inline = "o1",
 color cmtcol = input.color(color.red, "", group = G_OTE, inline = "o1")
 
 const string G_BK = "Lines near the last candle"
-bool doback = input.bool(false, "Mark the levels back over the last candles", group = G_BK, inline = "b1",
-     tooltip = "The levels still live in the HTF candles (FVG / IFVG hi, lo and CE, wick CEs, candle OTE and MT) "
-     + "are also drawn as dotted lines from this many chart candles before the last one to the HTF candles, "
-     + "labeled with the timeframe and the level just left of the HTF candles.")
-int nback = input.int(20, "candles", minval = 1, maxval = 400, group = G_BK, inline = "b1")
+int nback = input.int(20, "Lines from candles before the last one", minval = -50, maxval = 400, group = G_BK,
+     tooltip = "The levels ticked as OHLC / levels in each timeframe row are drawn as dotted lines from this many "
+     + "chart candles before the last one up to the HTF candles, labeled with the timeframe and the level just "
+     + "left of the HTF candles. 0: from the last candle; negative: from that many bars past it (only the labels "
+     + "when that reaches the HTF candles).")
 bool backlbl = input.bool(true, "labels", group = G_BK, inline = "b2")
 string backsz = getsize(input.string("small", "", options = ["tiny", "small", "normal", "large", "huge"],
      group = G_BK, inline = "b2"))
@@ -261,7 +275,8 @@ type Zn
 // ============================================================ one timeframe
 // draws the candles of timeframe tf (n of them, a: see hist) from bar index xs; returns the bar index right
 // after the group
-drawTf(string tf, int n, array<float> a, int xs) =>
+drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
+    int nlv = lives.size()
     int nk = nreq(n)
     int xe = xs
     // bar indexes can go at most 500 bars past the last one
@@ -448,6 +463,16 @@ drawTf(string tf, int n, array<float> a, int xs) =>
                 string t = (rem != "" ? rem + "\n" : "") + nm
                 lbs.push(label.new(xmid, loAll, t, xloc = xloc.bar_index, style = label.style_label_up,
                      color = transparent, textcolor = lblcol, size = lblsz))
+        // back marks: the levels only if asked for, the OHLC of the last closed candle if asked for
+        if not bl
+            while lives.size() > nlv
+                lives.pop()
+        if bo and not na(a.get(NF))
+            color co = color.new(lblcol, 20)
+            lives.push(Lv.new(a.get(NF), co, nm + " O", line.style_dotted))
+            lives.push(Lv.new(a.get(NF + 1), co, nm + " H", line.style_dotted))
+            lives.push(Lv.new(a.get(NF + 2), co, nm + " L", line.style_dotted))
+            lives.push(Lv.new(a.get(NF + 3), co, nm + " C", line.style_dotted))
         xe += gsp
     xe
 
@@ -466,32 +491,32 @@ if barstate.islast
     int x = bar_index + pad
     int shown = 0
     if ok1 and shown < nnext
-        x := drawTf(tf1, n1, h1, x)
+        x := drawTf(tf1, n1, h1, x, bo1, bl1)
         shown += 1
     if ok2 and shown < nnext
-        x := drawTf(tf2, n2, h2, x)
+        x := drawTf(tf2, n2, h2, x, bo2, bl2)
         shown += 1
     if ok3 and shown < nnext
-        x := drawTf(tf3, n3, h3, x)
+        x := drawTf(tf3, n3, h3, x, bo3, bl3)
         shown += 1
     if ok4 and shown < nnext
-        x := drawTf(tf4, n4, h4, x)
+        x := drawTf(tf4, n4, h4, x, bo4, bl4)
         shown += 1
     if ok5 and shown < nnext
-        x := drawTf(tf5, n5, h5, x)
+        x := drawTf(tf5, n5, h5, x, bo5, bl5)
         shown += 1
     if ok6 and shown < nnext
-        x := drawTf(tf6, n6, h6, x)
+        x := drawTf(tf6, n6, h6, x, bo6, bl6)
         shown += 1
     // the live levels back over the last chart candles, up to the HTF candles; labels of levels at about the
     // same price joined into one
-    if doback and lives.size() > 0
+    if lives.size() > 0
         int xb = bar_index - math.min(nback, bar_index)
         int xl = bar_index + pad - 1
         array<float> ys = array.new<float>()
         for v in lives
             ys.push(v.y)
-            if lns.size() < 490
+            if lns.size() < 490 and xb < xl
                 mkLine(xb, v.y, xl, v.c, v.sty, 1)
         if backlbl
             array<int> idx = ys.sort_indices()
