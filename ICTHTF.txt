@@ -144,6 +144,9 @@ int backwid = input.int(1, "", minval = 1, maxval = 4, group = G_BK, inline = "b
 bool backlbl = input.bool(false, "labels", group = G_BK, inline = "b2")
 string backsz = getsize(input.string("small", "", options = ["tiny", "small", "normal", "large", "huge"],
      group = G_BK, inline = "b2"))
+string backpos = input.string("margin", "at", options = ["left", "margin", "right"], group = G_BK, inline = "b2",
+     tooltip = "left: just right of the last candle. margin: after the padding, just left of the HTF candles. "
+     + "right: at the end of each line, by the HTF candle its level starts at.")
 float backtolIn = input.float(3.0, "one label when closer than (points)", minval = 0.0, group = G_BK,
      inline = "b3", tooltip = "Labels of levels this close are joined into one: \"4H UW CE / D FVG lo\"")
 bool nqscale = input.bool(true, "Scale sizes using NQ sizes as reference", group = G_BK,
@@ -517,9 +520,11 @@ if barstate.islast
     if lives.size() > 0
         int xb = bar_index - math.min(nback, bar_index)
         int xl = bar_index + pad - 1
+        // labels sorted by price; at the right, by candle and then price (only those of one candle are joined)
+        bool atR = backpos == "right"
         array<float> ys = array.new<float>()
         for v in lives
-            ys.push(v.y)
+            ys.push(atR ? v.x * 1e7 + v.y : v.y)
             if lns.size() < 490 and xb < v.x
                 mkLine(xb, v.y, v.x, v.c, backsty, backwid)
         if backlbl
@@ -530,8 +535,11 @@ if barstate.islast
                 string txt = v0.txt
                 int j = i + 1
                 while j < idx.size() and lives.get(idx.get(j)).y - v0.y <= backtol
+                     and (not atR or lives.get(idx.get(j)).x == v0.x)
                     txt += " / " + lives.get(idx.get(j)).txt
                     j += 1
-                lbs.push(label.new(xl, v0.y, txt, xloc = xloc.bar_index, style = label.style_label_right,
-                     color = transparent, textcolor = v0.c, size = backsz))
+                int lx = backpos == "left" ? bar_index + 1 : atR ? v0.x : xl
+                lbs.push(label.new(lx, v0.y, txt, xloc = xloc.bar_index, style = backpos == "left"
+                     ? label.style_label_left : label.style_label_right, color = transparent, textcolor = v0.c,
+                     size = backsz))
                 i := j
