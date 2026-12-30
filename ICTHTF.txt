@@ -135,9 +135,9 @@ color cmtcol = input.color(color.red, "", group = G_OTE, inline = "o1")
 const string G_BK = "Lines near the last candle"
 int nback = input.int(20, "Lines from candles before the last one", minval = -50, maxval = 400, group = G_BK,
      tooltip = "The levels ticked as OHLC / levels in each timeframe row are drawn as dotted lines from this many "
-     + "chart candles before the last one up to the HTF candles, labeled with the timeframe and the level just "
-     + "left of the HTF candles. 0: from the last candle; negative: from that many bars past it (only the labels "
-     + "when that reaches the HTF candles).")
+     + "chart candles before the last one up to the HTF candle each one starts at, labeled with the timeframe and "
+     + "the level just left of the HTF candles. Lines: style and width. 0: from the last candle; negative: "
+     + "from that many bars past it.")
 string backsty = getstyle(input.string("dotted", "line", options = ["solid", "dashed", "dotted"], group = G_BK,
      inline = "b1"))
 int backwid = input.int(1, "", minval = 1, maxval = 4, group = G_BK, inline = "b1")
@@ -227,7 +227,7 @@ type Lv
     float y
     color c
     string txt
-    string sty
+    int x   // bar index of the candle the level starts at in the HTF candles: the back line ends there
 
 var array<Lv> lives = array.new<Lv>()
 
@@ -415,15 +415,15 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
                         mkLine(xa, ce, xe, color.new(c1, 0), line.style_dotted, 1)
                     string nmz = na(z.jinv) ? " FVG" : " IFVG"
                     color cb = color.new(c1, 0)
-                    lives.push(Lv.new(z.hi, cb, nm + nmz + " hi", line.style_dotted))
-                    lives.push(Lv.new(z.lo, cb, nm + nmz + " lo", line.style_dotted))
+                    lives.push(Lv.new(z.hi, cb, nm + nmz + " hi", xa))
+                    lives.push(Lv.new(z.lo, cb, nm + nmz + " lo", xa))
                     if fvgce
-                        lives.push(Lv.new(ce, cb, nm + nmz + " CE", line.style_dotted))
+                        lives.push(Lv.new(ce, cb, nm + nmz + " CE", xa))
                 else
                     float ce = (z.hi + z.lo) / 2
                     color cz = z.kind == 1 ? wkcolU : wkcolL
                     mkLine(xa + int(cw / 2), ce, xe, cz, wksty, 1)
-                    lives.push(Lv.new(ce, cz, nm + (z.kind == 1 ? " UW CE" : " LW CE"), wksty))
+                    lives.push(Lv.new(ce, cz, nm + (z.kind == 1 ? " UW CE" : " LW CE"), xa))
         // candle OTE / MT of the last closed candle, over the live one
         // keep rule (OTEFibWick): run it from the oldest candles, as the chart would bar by bar
         bool keep = false
@@ -446,14 +446,14 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
             for r in (big ? array.from(0.62, 0.705, 0.79) : array.from(0.62, 0.79))
                 float p = cDir == 1 ? cH - r * (cH - cL) : cL + r * (cH - cL)
                 mkLine(xo, p, xe, cotecol, line.style_solid, 1)
-                lives.push(Lv.new(p, cotecol, nm + " OTE " + str.tostring(r), line.style_dotted))
+                lives.push(Lv.new(p, cotecol, nm + " OTE " + str.tostring(r), xo))
         float mH = a.get(NF + 1)
         float mL = a.get(NF + 2)
         if docmt and mH > mL
             float p = (mH + mL) / 2
             int xq = math.max(xs, xs + (n - 2) * step)
             mkLine(xq, p, xe, cmtcol, line.style_solid, 1)
-            lives.push(Lv.new(p, cmtcol, nm + " MT", line.style_dotted))
+            lives.push(Lv.new(p, cmtcol, nm + " MT", xq))
         // labels: timeframe and time left
         if dolbl and not na(hiAll)
             float tc = a.get(nk * NF)
@@ -472,10 +472,11 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
                 lives.pop()
         if bo and not na(a.get(NF))
             color co = color.new(lblcol, 20)
-            lives.push(Lv.new(a.get(NF), co, nm + " O", line.style_dotted))
-            lives.push(Lv.new(a.get(NF + 1), co, nm + " H", line.style_dotted))
-            lives.push(Lv.new(a.get(NF + 2), co, nm + " L", line.style_dotted))
-            lives.push(Lv.new(a.get(NF + 3), co, nm + " C", line.style_dotted))
+            int xc = math.max(xs, xs + (n - 2) * (cw + csp))
+            lives.push(Lv.new(a.get(NF), co, nm + " O", xc))
+            lives.push(Lv.new(a.get(NF + 1), co, nm + " H", xc))
+            lives.push(Lv.new(a.get(NF + 2), co, nm + " L", xc))
+            lives.push(Lv.new(a.get(NF + 3), co, nm + " C", xc))
         xe += gsp
     xe
 
@@ -511,7 +512,7 @@ if barstate.islast
     if ok6 and shown < nnext
         x := drawTf(tf6, n6, h6, x, bo6, bl6)
         shown += 1
-    // the live levels back over the last chart candles, up to the HTF candles; labels of levels at about the
+    // the live levels back over the last chart candles, up to their HTF candles; labels of levels at about the
     // same price joined into one
     if lives.size() > 0
         int xb = bar_index - math.min(nback, bar_index)
@@ -519,8 +520,8 @@ if barstate.islast
         array<float> ys = array.new<float>()
         for v in lives
             ys.push(v.y)
-            if lns.size() < 490 and xb < xl
-                mkLine(xb, v.y, xl, v.c, backsty, backwid)
+            if lns.size() < 490 and xb < v.x
+                mkLine(xb, v.y, v.x, v.c, backsty, backwid)
         if backlbl
             array<int> idx = ys.sort_indices()
             int i = 0
