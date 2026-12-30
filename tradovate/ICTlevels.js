@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 fd13823bd6feb1078f9b0f8019d50939). Parameter names are the Pine variable names and the
+ *   (md5 c5df099fc72b733e6abb1e4fb0935daa). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -233,8 +233,10 @@ const PARAMS = {
     // Macros and Events
     dozones: ps.bool(true),
     zonecolor: ps.color(C_BLUE),
+    zonesize: ps.enum(SIZES, "large"),
     domacros: ps.bool(true),
     macrocolor: ps.color(C_ORANGE),
+    macrosize: ps.enum(SIZES, "large"),
     macrobgcolor: ps.color("#000000"),
     macrobgtransp: ps.number(90, 1, 0),
     dosilver: ps.bool(true),
@@ -1985,9 +1987,11 @@ class ICTlevels {
                 }
             }
         }
-        G.cell(0, sname, P.zonecolor);
-        G.cell(1, mname, P.macrocolor);
-        G.cell(2, bname, P.silvercolor);
+        // rows stacked by their font sizes (an empty row keeps its place)
+        const zfs = FONT[P.zonesize] || 16, mfs = FONT[P.macrosize] || 16;
+        G.cell(0, sname, P.zonecolor, zfs, 8);
+        G.cell(1, mname, P.macrocolor, mfs, 8 + Math.max(22, zfs + 6));
+        G.cell(2, bname, P.silvercolor, 16, 8 + Math.max(22, zfs + 6) + Math.max(22, mfs + 6));
 
         return G.items();
     }
@@ -2587,14 +2591,14 @@ class Gfx {
     }
 
     // status table row, top right of the chart
-    cell(row, txt, col) {
+    cell(row, txt, col, fs, y) {
         if (txt) {
             this.cells.push({
                 tag: "Text",
                 key: "tbl" + row,
-                point: { x: px(10), y: px(8 + row * 22) },
+                point: { x: px(10), y: px(y === undefined ? 8 + row * 22 : y) },
                 text: txt,
-                style: { fontSize: 16, fill: col },
+                style: { fontSize: fs || 16, fill: col },
                 textAlignment: "rightBelow",
                 global: true,
                 origin: { cs: "grid", h: "right", v: "top" }

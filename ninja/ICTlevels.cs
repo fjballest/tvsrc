@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 fd13823bd6feb1078f9b0f8019d50939),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 c5df099fc72b733e6abb1e4fb0935daa),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -282,7 +282,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		private HashSet<int> mTkH = new HashSet<int>(), mTkL = new HashSet<int>();
 		private double dMo = double.NaN, dXo = double.NaN;  // lowest / highest 15m open of the current day
 		private bool flatHi, flatLo;  // [LVL] flat top / bottom of this chart candle and the previous one
-		private SimpleFont fTg, fPm, fEq, fFc, fNormal, fTable, fTimes;
+		private SimpleFont fTg, fPm, fEq, fFc, fNormal, fTable, fTimes, fZone, fMacro;
 
 		// per bar
 		private DateTime barTz;
@@ -519,8 +519,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 				FcBack = 3;
 				DoZones = true;
 				ZoneColor = PineBlue;
+				ZoneSize = ICTlevelsTextSize.Large;
 				DoMacros = true;
 				MacroColor = PineOrange;
+				MacroSize = ICTlevelsTextSize.Large;
 				DoMacroBg = true;
 				MacroBgColor = Rgb(54, 58, 69, 25);
 				DoSilver = true;
@@ -590,6 +592,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			fFc = MkFont(FcLabelSize, true);
 			fNormal = MkFont(ICTlevelsTextSize.Normal, false);
 			fTable = MkFont(ICTlevelsTextSize.Large, false);
+			fZone = MkFont(ZoneSize, false);
+			fMacro = MkFont(MacroSize, false);
 			fTimes = MkFont(ICTlevelsTextSize.Small, false);
 
 			attCache.Clear();
@@ -1616,8 +1620,8 @@ namespace NinjaTrader.NinjaScript.Indicators
 			if (DoSilver)
 				foreach (ZI m in sbs)
 					if (m.Inside(tsec)) { bname = m.name; break; }
-			DFixed(TagPfx + "tb0", sname, ZoneColor);
-			DFixed(TagPfx + "tb1", mname.Length > 0 ? "\n" + mname : string.Empty, MacroColor);
+			DFixed(TagPfx + "tb0", sname, ZoneColor, fZone);
+			DFixed(TagPfx + "tb1", mname.Length > 0 ? "\n" + mname : string.Empty, MacroColor, fMacro);
 			DFixed(TagPfx + "tb2", bname.Length > 0 ? "\n\n" + bname : string.Empty, SilverColor);
 		}
 
@@ -3448,14 +3452,14 @@ namespace NinjaTrader.NinjaScript.Indicators
 			drawn.Add(tag);
 		}
 
-		private void DFixed(string tag, string txt, Brush c)
+		private void DFixed(string tag, string txt, Brush c, SimpleFont f = null)
 		{
 			if (string.IsNullOrEmpty(txt))
 			{
 				Rm(tag);
 				return;
 			}
-			Draw.TextFixed(this, tag, txt, TextPosition.TopRight, c, fTable, Brushes.Transparent, Brushes.Transparent, 0);
+			Draw.TextFixed(this, tag, txt, TextPosition.TopRight, c, f ?? fTable, Brushes.Transparent, Brushes.Transparent, 0);
 			drawn.Add(tag);
 		}
 
@@ -4357,6 +4361,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
+		[Display(Name = "session name size", GroupName = "Macros and Events", Order = 902)]
+		public ICTlevelsTextSize ZoneSize { get; set; }
+
+		[NinjaScriptProperty]
 		[Display(Name = "Show current macro name", GroupName = "Macros and Events", Order = 903)]
 		public bool DoMacros { get; set; }
 
@@ -4371,6 +4379,10 @@ namespace NinjaTrader.NinjaScript.Indicators
 			get { return Serialize.BrushToString(MacroColor); }
 			set { MacroColor = Serialize.StringToBrush(value); }
 		}
+
+		[NinjaScriptProperty]
+		[Display(Name = "macro name size", GroupName = "Macros and Events", Order = 904)]
+		public ICTlevelsTextSize MacroSize { get; set; }
 
 		[NinjaScriptProperty]
 		[Display(Name = "Flag macros", GroupName = "Enable / Filter", Order = 9)]

@@ -324,9 +324,11 @@ const string GRP_MAIN = "Macros and Events"
 bool dozones = input.bool(true, "Show current session name", group = GRP_MAIN, inline = "zone",
      tooltip = "text with the active session on the top right")
 color zonecolor = input.color(color.blue, "", group = GRP_MAIN, inline = "zone")
+string zonesize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"], group = GRP_MAIN, inline = "zone")
 bool domacros = input.bool(true, "Show current macro name", group = GRP_MAIN, inline = "macro",
      tooltip = "macro name during macro time on the top right")
 color macrocolor = input.color(color.orange, "", group = GRP_MAIN, inline = "macro")
+string macrosize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"], group = GRP_MAIN, inline = "macro")
 color macrobgcolor = input.color(color.new(color.black, 90), "Macro background", group = GRP_MAIN)
 bool dosilver = input.bool(true, "Show active silver bullet", group = GRP_MAIN, inline = "sb",
      tooltip = "text with the active silver bullet on the top right")
@@ -2872,8 +2874,8 @@ if finalBar and tfok
             if not na(m) and m.inside(tsec)
                 bname := m.name
                 break
-    table.cell(tbl, 0, 0, sname, text_color = zonecolor, text_size = size.large)
-    table.cell(tbl, 0, 1, mname, text_color = macrocolor, text_size = size.large)
+    table.cell(tbl, 0, 0, sname, text_color = zonecolor, text_size = getsize(zonesize))
+    table.cell(tbl, 0, 1, mname, text_color = macrocolor, text_size = getsize(macrosize))
     table.cell(tbl, 0, 2, bname, text_color = silvercolor, text_size = size.large)
     table.cell(tbl, 0, 3, showcap and capped ? "object cap: " + str.tostring(ndaysEff) + " days"
          : "", text_color = color.orange, text_size = size.tiny)

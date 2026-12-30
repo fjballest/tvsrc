@@ -290,8 +290,10 @@ int fcback = 3
 const string GRP_MAIN = "Macros and Events"
 bool dozones = false
 color zonecolor = color.blue
+string zonesize = "large"
 bool domacros = false
 color macrocolor = color.orange
+string macrosize = "large"
 color macrobgcolor = color.new(color.black, 90)
 bool dosilver = false
 color silvercolor = color.red
@@ -2691,8 +2693,8 @@ if finalBar and tfok
     string sname = ""
     string mname = ""
     string bname = ""
-    table.cell(tbl, 0, 0, sname, text_color = zonecolor, text_size = size.large)
-    table.cell(tbl, 0, 1, mname, text_color = macrocolor, text_size = size.large)
+    table.cell(tbl, 0, 0, sname, text_color = zonecolor, text_size = getsize(zonesize))
+    table.cell(tbl, 0, 1, mname, text_color = macrocolor, text_size = getsize(macrosize))
     table.cell(tbl, 0, 2, bname, text_color = silvercolor, text_size = size.large)
     table.cell(tbl, 0, 3, showcap and capped ? "object cap: " + str.tostring(ndaysEff) + " days"
          : "", text_color = color.orange, text_size = size.tiny)

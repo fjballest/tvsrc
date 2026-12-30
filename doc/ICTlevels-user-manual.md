@@ -592,8 +592,10 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | --- | --- | --- |
 | Show current session name | on | Shows the active session name in the top-right table. |
 | (no label, color) | blue | Text color of the session name. |
+| (no label, size) | large | Text size of the session name. |
 | Show current macro name | on | Shows the active macro name in the table. |
 | (no label, color) | orange | Text color of the macro name. |
+| (no label, size) | large | Text size of the macro name. |
 | Macro background | black, 90% transparent | Background tint color for "Flag macros". |
 | Show active silver bullet | on | Shows "S.Bullet" in the table during a silver bullet window. |
 | (no label, color) | red | Text color of the silver bullet note. |
