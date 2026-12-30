@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 c5df099fc72b733e6abb1e4fb0935daa). Parameter names are the Pine variable names and the
+ *   (md5 cbf491e53bab8d66b6785eb479fc6614). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -230,7 +230,7 @@ const PARAMS = {
     fcwid: ps.number(2, 1, 1),
     fclblsize: ps.enum(SIZES, "normal"),
     fcback: ps.number(3, 1, 0),
-    // Macros and Events
+    // Macros and Important Times
     dozones: ps.bool(true),
     zonecolor: ps.color(C_BLUE),
     zonesize: ps.enum(SIZES, "large"),
@@ -241,7 +241,6 @@ const PARAMS = {
     macrobgtransp: ps.number(90, 1, 0),
     dosilver: ps.bool(true),
     silvercolor: ps.color(C_RED),
-    // Important Times
     timessty: ps.enum(STYLES, "dashed"),
     timeswid: ps.number(1, 1, 1),
     timescolor: ps.color("#787B86"),

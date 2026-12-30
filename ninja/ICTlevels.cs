@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 c5df099fc72b733e6abb1e4fb0935daa),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 cbf491e53bab8d66b6785eb479fc6614),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -4345,12 +4345,12 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public int FcBack { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Show current session name", GroupName = "Macros and Events", Order = 901)]
+		[Display(Name = "Show current session name", GroupName = "Macros and Important Times", Order = 901)]
 		public bool DoZones { get; set; }
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "session name color", GroupName = "Macros and Events", Order = 902)]
+		[Display(Name = "session name color", GroupName = "Macros and Important Times", Order = 902)]
 		public Brush ZoneColor { get; set; }
 
 		[Browsable(false)]
@@ -4361,16 +4361,16 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
-		[Display(Name = "session name size", GroupName = "Macros and Events", Order = 902)]
+		[Display(Name = "session name size", GroupName = "Macros and Important Times", Order = 902)]
 		public ICTlevelsTextSize ZoneSize { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Show current macro name", GroupName = "Macros and Events", Order = 903)]
+		[Display(Name = "Show current macro name", GroupName = "Macros and Important Times", Order = 903)]
 		public bool DoMacros { get; set; }
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "macro name color", GroupName = "Macros and Events", Order = 904)]
+		[Display(Name = "macro name color", GroupName = "Macros and Important Times", Order = 904)]
 		public Brush MacroColor { get; set; }
 
 		[Browsable(false)]
@@ -4381,7 +4381,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
-		[Display(Name = "macro name size", GroupName = "Macros and Events", Order = 904)]
+		[Display(Name = "macro name size", GroupName = "Macros and Important Times", Order = 904)]
 		public ICTlevelsTextSize MacroSize { get; set; }
 
 		[NinjaScriptProperty]
@@ -4390,7 +4390,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "macro background color", GroupName = "Macros and Events", Order = 906)]
+		[Display(Name = "macro background color", GroupName = "Macros and Important Times", Order = 906)]
 		public Brush MacroBgColor { get; set; }
 
 		[Browsable(false)]
@@ -4405,21 +4405,21 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public bool DoKzMacros { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Important time lines (m15 or less)", GroupName = "Enable / Filter", Order = 13, Description = "A vertical line, with its name, at each important time (New York time, also on DAX charts): Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, 1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and lower charts. Settings in Important Times.")]
+		[Display(Name = "Important time lines (m15 or less)", GroupName = "Enable / Filter", Order = 13, Description = "A vertical line, with its name, at each important time (New York time, also on DAX charts): Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, 1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and lower charts. Settings in Macros and Important Times.")]
 		public bool DoTimes { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "line style", GroupName = "Important Times", Order = 950)]
+		[Display(Name = "time line style", GroupName = "Macros and Important Times", Order = 950)]
 		public DashStyleHelper TimesStyle { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 3)]
-		[Display(Name = "line width", GroupName = "Important Times", Order = 951)]
+		[Display(Name = "time line width", GroupName = "Macros and Important Times", Order = 951)]
 		public int TimesWidth { get; set; }
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "line color", GroupName = "Important Times", Order = 952)]
+		[Display(Name = "time line color", GroupName = "Macros and Important Times", Order = 952)]
 		public Brush TimesColor { get; set; }
 
 		[Browsable(false)]
@@ -4430,21 +4430,21 @@ namespace NinjaTrader.NinjaScript.Indicators
 		}
 
 		[NinjaScriptProperty]
-		[Display(Name = "Labels", GroupName = "Important Times", Order = 953, Description = "The name of each time next to its line, at the high (or low) of the bar before it, to keep it off the candles at the line")]
+		[Display(Name = "time labels", GroupName = "Macros and Important Times", Order = 953, Description = "The name of each time next to its line, at the high (or low) of the bar before it, to keep it off the candles at the line")]
 		public bool TimesLabels { get; set; }
 
 		[NinjaScriptProperty]
 		[Range(1, 10)]
-		[Display(Name = "days kept", GroupName = "Important Times", Order = 954)]
+		[Display(Name = "time lines: days kept", GroupName = "Macros and Important Times", Order = 954)]
 		public int TimesDays { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Show active silver bullet", GroupName = "Macros and Events", Order = 907)]
+		[Display(Name = "Show active silver bullet", GroupName = "Macros and Important Times", Order = 907)]
 		public bool DoSilver { get; set; }
 
 		[NinjaScriptProperty]
 		[XmlIgnore]
-		[Display(Name = "silver bullet color", GroupName = "Macros and Events", Order = 908)]
+		[Display(Name = "silver bullet color", GroupName = "Macros and Important Times", Order = 908)]
 		public Brush SilverColor { get; set; }
 
 		[Browsable(false)]

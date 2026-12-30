@@ -281,7 +281,7 @@ int fcwid = 2
 string fclblsize = "normal"
 int fcback = 3
 
-const string GRP_MAIN = "Macros and Events"
+const string GRP_MAIN = "Macros and Important Times"
 bool dozones = false
 color zonecolor = color.blue
 string zonesize = "large"
@@ -293,7 +293,6 @@ bool dosilver = false
 color silvercolor = color.red
 
 // [TIM] important times: a vertical line at each one (tmList, New York time), on m15 and lower charts
-const string G_TIM = "Important Times"
 string timessty = getstyle("dashed")
 int timeswid = 1
 color timescolor = color.gray

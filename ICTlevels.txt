@@ -107,16 +107,16 @@ bool dopremarket = input.bool(true, "PMKT range (m5 or less)", group = G_EN, inl
      tooltip = "High and low of the premarket range, with its quadrants and "
      + "stddevs. Needs a chart timeframe of 5m or lower.")
 bool domacrobg = input.bool(true, "Flag macros", group = G_EN, inline = "en3",
-     tooltip = "Background color during the macros. Below 15m only; the color is in Macros and Events.")
+     tooltip = "Background color during the macros. Below 15m only; the color is in Macros and Important Times.")
 bool dokzmac = input.bool(true, "Macros: hourly :50-:10 inside the killzones", group = G_EN, inline = "en4",
      tooltip = "The macros are :50 to :10 of every hour, only inside the London, NY AM and NY PM killzones "
      + "(cut at their edges), as the ICTScalp time filter (hourly macros with killzones). Off: the classic "
-     + "list of macros (Macros and Events).")
+     + "list of macros (Macros and Important Times).")
 bool dotimes = input.bool(false, "Important time lines (m15 or less)", group = G_EN, inline = "en6",
      tooltip = "A vertical line, with its name, at each important time (New York time, also on DAX charts): "
      + "Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, "
      + "1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and "
-     + "lower charts; a time inside a bar is drawn at its instant. Settings in Important Times.")
+     + "lower charts; a time inside a bar is drawn at its instant. Settings in Macros and Important Times.")
 
 const string G_LOCATION = "Time & Settings"
 string TZ = input.string("Auto", "Zone: US / EU / Auto", options = ["Auto", "US", "EU"],
@@ -389,30 +389,31 @@ string fclblsize = input.string("normal", "label size", options = ["tiny", "smal
 int fcback = input.int(3, "margin segment: bars back", minval = 0, maxval = 50, group = G_FC, inline = "fc5",
      tooltip = "The margin segment starts this many bars before the last bar and ends at the margin labels")
 
-const string GRP_MAIN = "Macros and Events"
+const string GRP_MAIN = "Macros and Important Times"
 bool dozones = input.bool(true, "Show current session name", group = GRP_MAIN, inline = "zone",
      tooltip = "text with the active session on the top right")
 color zonecolor = input.color(color.blue, "", group = GRP_MAIN, inline = "zone")
-string zonesize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"], group = GRP_MAIN, inline = "zone")
+string zonesize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"],
+     group = GRP_MAIN, inline = "zone")
 bool domacros = input.bool(true, "Show current macro name", group = GRP_MAIN, inline = "macro",
      tooltip = "macro name during macro time on the top right")
 color macrocolor = input.color(color.orange, "", group = GRP_MAIN, inline = "macro")
-string macrosize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"], group = GRP_MAIN, inline = "macro")
+string macrosize = input.string("large", "", options = ["tiny", "small", "normal", "large", "huge"],
+     group = GRP_MAIN, inline = "macro")
 color macrobgcolor = input.color(color.new(color.black, 90), "Macro background", group = GRP_MAIN)
 bool dosilver = input.bool(true, "Show active silver bullet", group = GRP_MAIN, inline = "sb",
      tooltip = "text with the active silver bullet on the top right")
 color silvercolor = input.color(color.red, "", group = GRP_MAIN, inline = "sb")
 
 // [TIM] important times: a vertical line at each one (tmList, New York time), on m15 and lower charts
-const string G_TIM = "Important Times"
-string timessty = getstyle(input.string("dashed", "lines", options = ["solid", "dashed", "dotted"],
-     group = G_TIM, inline = "tim"))
-int timeswid = input.int(1, "", options = [1, 2, 3], group = G_TIM, inline = "tim")
-color timescolor = input.color(color.gray, "", group = G_TIM, inline = "tim")
-bool timeslbl = input.bool(true, "Labels", group = G_TIM, inline = "tim2",
+string timessty = getstyle(input.string("dashed", "time lines", options = ["solid", "dashed", "dotted"],
+     group = GRP_MAIN, inline = "tim"))
+int timeswid = input.int(1, "", options = [1, 2, 3], group = GRP_MAIN, inline = "tim")
+color timescolor = input.color(color.gray, "", group = GRP_MAIN, inline = "tim")
+bool timeslbl = input.bool(true, "time labels", group = GRP_MAIN, inline = "tim2",
      tooltip = "The name of each time next to its line, at the high (or low) of the bar before it, "
      + "to keep it off the candles at the line")
-int timesdays = input.int(2, "days kept", minval = 1, maxval = 10, group = G_TIM, inline = "tim2")
+int timesdays = input.int(2, "days kept", minval = 1, maxval = 10, group = GRP_MAIN, inline = "tim2")
 
 // [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
 // factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
