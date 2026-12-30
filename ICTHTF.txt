@@ -254,9 +254,57 @@ fmtRem(int ms) =>
     string hms = h > 0 or d > 0 ? d2(h) + ":" + d2(m) + ":" + d2(sc) : d2(m) + ":" + d2(sc)
     d > 0 ? str.tostring(d) + "d " + hms : hms
 
-mkLine(int x1, float y, int x2, color c, string sty, int w) =>
-    lns.push(line.new(x1, y, x2, y, xloc = xloc.bar_index, color = c, style = sty, width = w))
+// [LIVE] the drawings are kept and moved on every redraw, never deleted and created again on each tick
+// (that left a stale candle body for a while on a live 4H candle); nUsed counts the lines, boxes and labels
+// used by this redraw, the rest are hidden
+array<int> nUsed = array.from(0, 0, 0)
+
+pLine(int x1, float y1, int x2, float y2, color c, string sty, int w) =>
+    int i = nUsed.get(0)
+    if i < lns.size()
+        line l = lns.get(i)
+        l.set_xy1(x1, y1)
+        l.set_xy2(x2, y2)
+        l.set_color(c)
+        l.set_style(sty)
+        l.set_width(w)
+    else
+        lns.push(line.new(x1, y1, x2, y2, xloc = xloc.bar_index, color = c, style = sty, width = w))
+    nUsed.set(0, i + 1)
     true
+
+pBox(int x1, float top, int x2, float bot, color bc, string bs, color bg) =>
+    int i = nUsed.get(1)
+    if i < bxs.size()
+        box b = bxs.get(i)
+        b.set_lefttop(x1, top)
+        b.set_rightbottom(x2, bot)
+        b.set_border_color(bc)
+        b.set_border_style(bs)
+        b.set_bgcolor(bg)
+    else
+        bxs.push(box.new(x1, top, x2, bot, xloc = xloc.bar_index, border_color = bc, border_style = bs,
+             bgcolor = bg))
+    nUsed.set(1, i + 1)
+    true
+
+pLabel(int x, float y, string txt, string sty, color tc, string sz) =>
+    int i = nUsed.get(2)
+    if i < lbs.size()
+        label l = lbs.get(i)
+        l.set_xy(x, y)
+        l.set_text(txt)
+        l.set_style(sty)
+        l.set_textcolor(tc)
+        l.set_size(sz)
+    else
+        lbs.push(label.new(x, y, txt, xloc = xloc.bar_index, style = sty, color = transparent, textcolor = tc,
+             size = sz))
+    nUsed.set(2, i + 1)
+    true
+
+mkLine(int x1, float y, int x2, color c, string sty, int w) =>
+    pLine(x1, y, x2, y, c, sty, w)
 
 // candle OTE direction (OTEFibWick): a tiny body (at most 30% of the range) counts by where it sits: near the
 // high (long down wick) as up-close, near the low (long up wick) as down-close, whatever its color
@@ -304,9 +352,9 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
                 int x = xs + j * step
                 int xm = x + int(cw / 2)
                 bool up = c >= o
-                lns.push(line.new(xm, h, xm, l, xloc = xloc.bar_index, color = up ? wkUp : wkDn, width = 1))
-                bxs.push(box.new(x, math.max(o, c), x + cw, math.min(o, c), xloc = xloc.bar_index,
-                     border_color = up ? brdUp : brdDn, bgcolor = up ? bodyUp : bodyDn))
+                pLine(xm, h, xm, l, up ? wkUp : wkDn, line.style_solid, 1)
+                pBox(x, math.max(o, c), x + cw, math.min(o, c), up ? brdUp : brdDn, line.style_solid,
+                     up ? bodyUp : bodyDn)
                 hiAll := na(hiAll) ? h : math.max(hiAll, h)
                 loAll := na(loAll) ? l : math.min(loAll, l)
         xe := xs + (n - 1) * step + cw
@@ -409,11 +457,9 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
                     color c0 = d0 == 1 ? fvgBull : fvgBear
                     color c1 = z.dir == 1 ? fvgBull : fvgBear
                     if xi > xa
-                        bxs.push(box.new(xa, z.hi, xi, z.lo, xloc = xloc.bar_index,
-                             border_color = color.new(c0, 30), bgcolor = c0))
+                        pBox(xa, z.hi, xi, z.lo, color.new(c0, 30), line.style_solid, c0)
                     if not na(z.jinv)
-                        bxs.push(box.new(xi, z.hi, xe, z.lo, xloc = xloc.bar_index,
-                             border_color = color.new(c1, 30), border_style = line.style_dashed, bgcolor = c1))
+                        pBox(xi, z.hi, xe, z.lo, color.new(c1, 30), line.style_dashed, c1)
                     if fvgce
                         mkLine(xa, ce, xe, color.new(c1, 0), line.style_dotted, 1)
                     string nmz = na(z.jinv) ? " FVG" : " IFVG"
@@ -463,12 +509,10 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
             string rem = dorem and not na(tc) ? "(" + fmtRem(int(tc) - timenow) + ")" : ""
             if lblpos != "Bottom"
                 string t = nm + (rem != "" ? "\n" + rem : "")
-                lbs.push(label.new(xmid, hiAll, t, xloc = xloc.bar_index, style = label.style_label_down,
-                     color = transparent, textcolor = lblcol, size = lblsz))
+                pLabel(xmid, hiAll, t, label.style_label_down, lblcol, lblsz)
             if lblpos != "Top"
                 string t = (rem != "" ? rem + "\n" : "") + nm
-                lbs.push(label.new(xmid, loAll, t, xloc = xloc.bar_index, style = label.style_label_up,
-                     color = transparent, textcolor = lblcol, size = lblsz))
+                pLabel(xmid, loAll, t, label.style_label_up, lblcol, lblsz)
         // back marks: the levels only if asked for, the OHLC of the last closed candle if asked for
         if not bl
             while lives.size() > nlv
@@ -485,15 +529,6 @@ drawTf(string tf, int n, array<float> a, int xs, bool bo, bool bl) =>
 
 // ============================================================ last bar: draw
 if barstate.islast
-    for l in lns
-        l.delete()
-    for b in bxs
-        b.delete()
-    for l in lbs
-        l.delete()
-    lns.clear()
-    bxs.clear()
-    lbs.clear()
     lives.clear()
     int x = bar_index + pad
     int shown = 0
@@ -525,12 +560,12 @@ if barstate.islast
         array<float> ys = array.new<float>()
         for v in lives
             ys.push(atR ? v.x * 1e7 + v.y : v.y)
-            if lns.size() < 490 and xb < v.x
+            if nUsed.get(0) < 490 and xb < v.x
                 mkLine(xb, v.y, v.x, v.c, backsty, backwid)
         if backlbl
             array<int> idx = ys.sort_indices()
             int i = 0
-            while i < idx.size() and lbs.size() < 490
+            while i < idx.size() and nUsed.get(2) < 490
                 Lv v0 = lives.get(idx.get(i))
                 string txt = v0.txt
                 int j = i + 1
@@ -539,7 +574,25 @@ if barstate.islast
                     txt += " / " + lives.get(idx.get(j)).txt
                     j += 1
                 int lx = backpos == "left" ? bar_index + 1 : atR ? v0.x : xl
-                lbs.push(label.new(lx, v0.y, txt, xloc = xloc.bar_index, style = backpos == "left"
-                     ? label.style_label_left : label.style_label_right, color = transparent, textcolor = v0.c,
-                     size = backsz))
+                pLabel(lx, v0.y, txt, backpos == "left" ? label.style_label_left : label.style_label_right, v0.c,
+                     backsz)
                 i := j
+    // hide the drawings this redraw did not use, at the last bar (so they do not stretch the price scale)
+    if nUsed.get(0) < lns.size()
+        for i = nUsed.get(0) to lns.size() - 1
+            line l = lns.get(i)
+            l.set_xy1(bar_index, close)
+            l.set_xy2(bar_index, close)
+            l.set_color(transparent)
+    if nUsed.get(1) < bxs.size()
+        for i = nUsed.get(1) to bxs.size() - 1
+            box b = bxs.get(i)
+            b.set_lefttop(bar_index, close)
+            b.set_rightbottom(bar_index, close)
+            b.set_border_color(transparent)
+            b.set_bgcolor(transparent)
+    if nUsed.get(2) < lbs.size()
+        for i = nUsed.get(2) to lbs.size() - 1
+            label l = lbs.get(i)
+            l.set_xy(bar_index, close)
+            l.set_text("")
