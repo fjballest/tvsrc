@@ -1,0 +1,508 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at
+// https://mozilla.org/MPL/2.0/
+// © franjballest
+// ICTHTF: the last candles of up to six higher timeframes drawn in the right margin, one group per
+// timeframe (lowest first), with the FVGs / IFVGs and wick CEs among them (ICTcotas rules) and the
+// candle OTE and MT of the last closed candle of each timeframe (OTEFibWick rules). Optionally the
+// levels still live are also drawn as lines over the last chart candles, so they can be read against
+// price.
+
+//@version=6
+indicator("ICTHTF", overlay = true, max_lines_count = 500, max_boxes_count = 500,
+     max_labels_count = 500)
+
+const color transparent = #ffffff00
+
+getstyle(string s) =>
+    switch s
+        "dashed" => line.style_dashed
+        "dotted" => line.style_dotted
+        => line.style_solid
+
+getsize(string s) =>
+    switch s
+        "tiny" => size.tiny
+        "small" => size.small
+        "large" => size.large
+        "huge" => size.huge
+        => size.normal
+
+// ============================================================ inputs
+const string G_TF = "Timeframes"
+bool on1 = input.bool(false, "HTF 1", group = G_TF, inline = "t1")
+string tf1 = input.timeframe("5", "", group = G_TF, inline = "t1")
+int n1 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t1")
+bool on2 = input.bool(false, "HTF 2", group = G_TF, inline = "t2")
+string tf2 = input.timeframe("15", "", group = G_TF, inline = "t2")
+int n2 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t2")
+bool on3 = input.bool(false, "HTF 3", group = G_TF, inline = "t3")
+string tf3 = input.timeframe("60", "", group = G_TF, inline = "t3")
+int n3 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t3")
+bool on4 = input.bool(true, "HTF 4", group = G_TF, inline = "t4")
+string tf4 = input.timeframe("240", "", group = G_TF, inline = "t4")
+int n4 = input.int(5, "", minval = 1, maxval = 20, group = G_TF, inline = "t4")
+bool on5 = input.bool(true, "HTF 5", group = G_TF, inline = "t5")
+string tf5 = input.timeframe("D", "", group = G_TF, inline = "t5")
+int n5 = input.int(5, "", minval = 1, maxval = 20, group = G_TF, inline = "t5")
+bool on6 = input.bool(false, "HTF 6", group = G_TF, inline = "t6")
+string tf6 = input.timeframe("W", "", group = G_TF, inline = "t6",
+     tooltip = "Each ticked timeframe is drawn with this many candles, the live one included. Only "
+     + "timeframes above the chart timeframe are used.")
+int n6 = input.int(10, "", minval = 1, maxval = 20, group = G_TF, inline = "t6")
+int nnext = input.int(6, "Limit to next HTFs only", minval = 1, maxval = 6, group = G_TF,
+     tooltip = "Only the first this many ticked timeframes above the chart timeframe are drawn")
+
+const string G_STY = "Candles"
+color bodyUp = input.color(#4CAF50, "Body", group = G_STY, inline = "s1")
+color bodyDn = input.color(#363A45, "", group = G_STY, inline = "s1")
+color brdUp = input.color(#363A45, "Borders", group = G_STY, inline = "s2")
+color brdDn = input.color(#363A45, "", group = G_STY, inline = "s2")
+color wkUp = input.color(#363A45, "Wick", group = G_STY, inline = "s3")
+color wkDn = input.color(#363A45, "", group = G_STY, inline = "s3")
+int pad = input.int(30, "Padding from current candles", minval = 1, maxval = 200, group = G_STY)
+int csp = input.int(2, "Space between candles", minval = 0, maxval = 10, group = G_STY)
+int gsp = input.int(10, "Space between Higher Timeframes", minval = 0, maxval = 50, group = G_STY)
+int cw = input.int(2, "Candle Width", minval = 1, maxval = 10, group = G_STY,
+     tooltip = "Bars per candle body. The wick is drawn at the middle (at the left edge for width 1).")
+
+const string G_LBL = "Labels"
+bool dolbl = input.bool(true, "HTF Label", group = G_LBL, inline = "l1")
+color lblcol = input.color(#363A45, "", group = G_LBL, inline = "l1")
+string lblsz = getsize(input.string("normal", "", options = ["tiny", "small", "normal", "large", "huge"],
+     group = G_LBL, inline = "l1"))
+string lblpos = input.string("Both", "Label Positions", options = ["Top", "Bottom", "Both"], group = G_LBL)
+bool dorem = input.bool(true, "Remaining time", group = G_LBL,
+     tooltip = "Time left for the live candle of each timeframe, next to its label")
+
+const string G_FVG = "FVGs (as ICTcotas)"
+bool dofvg = input.bool(true, "Draw FVGs", group = G_FVG, inline = "f1",
+     tooltip = "Three candle gap among the candles of a timeframe: the low of the third candle above the high of "
+     + "the first (bullish), or the high of the third below the low of the first (bearish). Drawn from the "
+     + "middle candle to the live candle.")
+float fvgminIn = input.float(0.0, "min size", minval = 0.0, group = G_FVG, inline = "f1",
+     tooltip = "Min gap size in price points")
+bool fvgvi = input.bool(true, "extend FVG range to include VIs with candle 2", group = G_FVG,
+     tooltip = "When the body of candle 1 or candle 3 does not overlap the body of the middle candle, that area is "
+     + "included in the FVG range, as in ICTcotas and FVGS+IFVG+OTE.")
+bool doifvg = input.bool(true, "FVG becomes IFVG on a close through it", group = G_FVG,
+     tooltip = "A closed candle of the timeframe beyond the far edge of an FVG inverts it: from that candle on it "
+     + "is drawn dashed as an IFVG of the opposite direction. FVGs are then never removed; an IFVG is removed "
+     + "once a candle trades through its far edge. Off: an FVG is removed when a candle fills it fully.")
+bool fvgce = input.bool(true, "CE", group = G_FVG, inline = "f3")
+color fvgBull = input.color(color.new(color.teal, 80), "bull", group = G_FVG, inline = "f3")
+color fvgBear = input.color(color.new(color.red, 80), "bear", group = G_FVG, inline = "f3")
+
+const string G_WK = "Wick CE (as ICTcotas)"
+bool dowk = input.bool(true, "Draw wick CE", group = G_WK, inline = "w1",
+     tooltip = "Consecutive candles with a wick on the same side form a group. The CE (midpoint) of the longest "
+     + "wick of the group is drawn; a lone wick is its own group. Removed once a later candle trades through "
+     + "the end of the wick.")
+float wkmin = input.float(30.0, "min wick %", minval = 1.0, maxval = 100.0, group = G_WK, inline = "w1",
+     tooltip = "Min wick size as % of the candle range to count as a wick")
+string wksty = getstyle(input.string("dashed", "line", options = ["solid", "dashed", "dotted"], group = G_WK,
+     inline = "w2"))
+color wkcolU = input.color(color.new(color.red, 30), "upper", group = G_WK, inline = "w2")
+color wkcolL = input.color(color.new(color.green, 30), "lower", group = G_WK, inline = "w2")
+
+const string G_OTE = "Candle OTE / MT (as OTEFibWick)"
+bool docote = input.bool(true, "candle OTE", group = G_OTE, inline = "o1",
+     tooltip = "Segments at the 0.62, 0.705 and 0.79 retracements of the last closed candle of each timeframe "
+     + "(its whole range), over the live candle (only 0.62 and 0.79 when its range is not above the ATR(14) of "
+     + "the timeframe). Up-close candle: measured down from its high; down-close candle: up from its low. A tiny "
+     + "body (30% of the range at most) near the high counts as up-close, near the low as down-close. If the "
+     + "last closed candle closed the same way as the one before and did not retrace to its 50%, the OTE of the "
+     + "one before is kept, only that once.")
+color cotecol = input.color(color.green, "", group = G_OTE, inline = "o1")
+bool docmt = input.bool(true, "candle MT", group = G_OTE, inline = "o1",
+     tooltip = "Mean threshold: a segment at the 50% of the last closed candle (its whole range), over the live "
+     + "candle")
+color cmtcol = input.color(color.red, "", group = G_OTE, inline = "o1")
+
+const string G_BK = "Lines near the last candle"
+bool doback = input.bool(false, "Mark the levels back over the last candles", group = G_BK, inline = "b1",
+     tooltip = "The levels still live in the HTF candles (FVG / IFVG hi, lo and CE, wick CEs, candle OTE and MT) "
+     + "are also drawn as dotted lines from this many chart candles before the last one to the HTF candles, "
+     + "labeled with the timeframe and the level just left of the HTF candles.")
+int nback = input.int(20, "candles", minval = 1, maxval = 400, group = G_BK, inline = "b1")
+bool backlbl = input.bool(true, "labels", group = G_BK, inline = "b2")
+string backsz = getsize(input.string("small", "", options = ["tiny", "small", "normal", "large", "huge"],
+     group = G_BK, inline = "b2"))
+float backtolIn = input.float(3.0, "one label when closer than (points)", minval = 0.0, group = G_BK,
+     inline = "b3", tooltip = "Labels of levels this close are joined into one: \"4H UW CE / D FVG lo\"")
+bool nqscale = input.bool(true, "Scale sizes using NQ sizes as reference", group = G_BK,
+     tooltip = "Sizes in points are set for NQ. On: they are scaled for the chart instrument by a fixed factor, "
+     + "its typical range relative to NQ: ES 0.2, YM 1.3, RTY 0.1, DAX 0.7 (and their micros and CFDs); other "
+     + "instruments keep them as given.")
+
+// [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
+// factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
+// instruments not in the table keep the sizes as given
+nqScale() =>
+    array<string> nms = array.from("NQ", "MNQ", "NNQ", "NAS100", "US100", "USTEC", "NDX", "NQ100",
+         "ES", "MES", "US500", "SPX", "SP500", "US30", "YM", "MYM", "DJI", "WS30", "DJ30",
+         "RTY", "M2K", "US2000", "RUT", "FDAX", "FDXM", "FDXS", "DAX", "GER40", "DE40", "GER30", "DE30", "DEU40")
+    array<float> ks = array.from(1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+         0.2, 0.2, 0.2, 0.2, 0.2, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3,
+         0.1, 0.1, 0.1, 0.1, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7)
+    bool fut = syminfo.type == "futures"
+    string s = str.upper(fut ? syminfo.root : syminfo.ticker)
+    float r = 1.0
+    for [i, nm] in nms
+        if fut ? s == nm : str.startswith(s, nm)
+            r := ks.get(i)
+            break
+    r
+var float sizeK = nqscale ? nqScale() : 1.0
+float fvgmin = fvgminIn * sizeK
+float backtol = backtolIn * sizeK
+
+// ============================================================ higher timeframe data
+int tfsecs = timeframe.in_seconds()
+// fields per candle in the array returned by hist: open, high, low, close, time, ATR(14)
+const int NF = 6
+
+// candles k = 0 (live) .. nk - 1 of the timeframe of the request, newest first, then the close time of the
+// live one. With lookahead on, k = 0 is the candle holding the chart bar: only read on the last bar, where it
+// is the live candle; k >= 1 are closed candles
+hist(int nk) =>
+    float atr = ta.atr(14)
+    array<float> a = array.new<float>()
+    for k = 0 to nk - 1
+        a.push(open[k])
+        a.push(high[k])
+        a.push(low[k])
+        a.push(close[k])
+        a.push(time[k])
+        a.push(atr[k])
+    a.push(time_close)
+    a
+
+// candles to request: the drawn ones plus two before them (FVGs of the first drawn ones), and at least four
+// (the candle OTE looks at the three last closed candles)
+nreq(int n) =>
+    math.max(n + 2, 4)
+
+slotOk(bool on, string tf) =>
+    on and timeframe.in_seconds(tf) > tfsecs
+
+bool ok1 = slotOk(on1, tf1)
+bool ok2 = slotOk(on2, tf2)
+bool ok3 = slotOk(on3, tf3)
+bool ok4 = slotOk(on4, tf4)
+bool ok5 = slotOk(on5, tf5)
+bool ok6 = slotOk(on6, tf6)
+string tid = syminfo.tickerid
+string cur = timeframe.period
+array<float> h1 = request.security(tid, ok1 ? tf1 : cur, hist(nreq(n1)), lookahead = barmerge.lookahead_on)
+array<float> h2 = request.security(tid, ok2 ? tf2 : cur, hist(nreq(n2)), lookahead = barmerge.lookahead_on)
+array<float> h3 = request.security(tid, ok3 ? tf3 : cur, hist(nreq(n3)), lookahead = barmerge.lookahead_on)
+array<float> h4 = request.security(tid, ok4 ? tf4 : cur, hist(nreq(n4)), lookahead = barmerge.lookahead_on)
+array<float> h5 = request.security(tid, ok5 ? tf5 : cur, hist(nreq(n5)), lookahead = barmerge.lookahead_on)
+array<float> h6 = request.security(tid, ok6 ? tf6 : cur, hist(nreq(n6)), lookahead = barmerge.lookahead_on)
+
+// ============================================================ helpers
+var array<line> lns = array.new<line>()
+var array<box> bxs = array.new<box>()
+var array<label> lbs = array.new<label>()
+
+// a level still live at the end of a timeframe group, for the lines near the last candle
+type Lv
+    float y
+    color c
+    string txt
+    string sty
+
+var array<Lv> lives = array.new<Lv>()
+
+// short name of a timeframe: 5m, 4H, 1D, 1W, 1M
+tfName(string tf) =>
+    bool mins = not (str.contains(tf, "D") or str.contains(tf, "W") or str.contains(tf, "M")
+         or str.contains(tf, "S"))
+    float m = mins ? str.tonumber(tf) : na
+    mins ? (m % 60 == 0 ? str.tostring(m / 60) + "H" : tf + "m") : str.length(tf) == 1 ? "1" + tf : tf
+
+d2(int v) =>
+    str.format("{0,number,00}", v)
+
+// time left, as d hh:mm:ss, hh:mm:ss or mm:ss
+fmtRem(int ms) =>
+    int s = int(math.max(0, ms) / 1000)
+    int d = int(s / 86400)
+    int h = int((s % 86400) / 3600)
+    int m = int((s % 3600) / 60)
+    int sc = s % 60
+    string hms = h > 0 or d > 0 ? d2(h) + ":" + d2(m) + ":" + d2(sc) : d2(m) + ":" + d2(sc)
+    d > 0 ? str.tostring(d) + "d " + hms : hms
+
+mkLine(int x1, float y, int x2, color c, string sty, int w) =>
+    lns.push(line.new(x1, y, x2, y, xloc = xloc.bar_index, color = c, style = sty, width = w))
+    true
+
+// candle OTE direction (OTEFibWick): a tiny body (at most 30% of the range) counts by where it sits: near the
+// high (long down wick) as up-close, near the low (long up wick) as down-close, whatever its color
+coteDir(float o, float h, float l, float c) =>
+    float bt = math.max(o, c)
+    float bb = math.min(o, c)
+    float mid = (h + l) / 2
+    h > l and bt - bb <= 0.3 * (h - l) and bb > mid ? 1 : h > l and bt - bb <= 0.3 * (h - l) and bt < mid ? -1
+         : c > o ? 1 : c < o ? -1 : 0
+
+// an FVG / IFVG or a wick CE among the candles of a timeframe
+type Zn
+    int kind    // 0 FVG / IFVG, 1 upper wick CE, 2 lower wick CE
+    int dir     // 1 bullish, -1 bearish
+    float hi
+    float lo
+    int j0      // candle index (oldest drawn 0) where it starts, may be < 0 (candles before the drawn ones)
+    int jinv = na   // candle where the FVG inverted
+    int jend = na   // candle where it was removed
+    float wsize = 0.0
+
+// ============================================================ one timeframe
+// draws the candles of timeframe tf (n of them, a: see hist) from bar index xs; returns the bar index right
+// after the group
+drawTf(string tf, int n, array<float> a, int xs) =>
+    int nk = nreq(n)
+    int xe = xs
+    // bar indexes can go at most 500 bars past the last one
+    bool fits = xs + (n - 1) * (cw + csp) + cw < bar_index + 500
+    if fits and not na(a) and a.size() == nk * NF + 1
+        string nm = tfName(tf)
+        int step = cw + csp
+        // candle of index j (0 oldest drawn .. n - 1 live) is k = n - 1 - j; field f of candle k
+        float hiAll = na
+        float loAll = na
+        int x0 = xs
+        for j = 0 to n - 1
+            int k = n - 1 - j
+            float o = a.get(k * NF)
+            float h = a.get(k * NF + 1)
+            float l = a.get(k * NF + 2)
+            float c = a.get(k * NF + 3)
+            if not na(o)
+                int x = xs + j * step
+                int xm = x + int(cw / 2)
+                bool up = c >= o
+                lns.push(line.new(xm, h, xm, l, xloc = xloc.bar_index, color = up ? wkUp : wkDn, width = 1))
+                bxs.push(box.new(x, math.max(o, c), x + cw, math.min(o, c), xloc = xloc.bar_index,
+                     border_color = up ? brdUp : brdDn, bgcolor = up ? bodyUp : bodyDn))
+                hiAll := na(hiAll) ? h : math.max(hiAll, h)
+                loAll := na(loAll) ? l : math.min(loAll, l)
+        xe := xs + (n - 1) * step + cw
+        int xmid = int((xs + xe) / 2)
+        // levels: candles from the oldest requested (j = n - nk) to the live one (j = n - 1); each candle first
+        // removes or inverts older levels, then a closed one adds its own
+        array<Zn> zs = array.new<Zn>()
+        Zn wu = na
+        Zn wl = na
+        for j = n - nk to n - 1
+            int k = n - 1 - j
+            float o = a.get(k * NF)
+            float h = a.get(k * NF + 1)
+            float l = a.get(k * NF + 2)
+            float c = a.get(k * NF + 3)
+            if not na(o)
+                for z in zs
+                    if na(z.jend)
+                        if z.kind == 0 and doifvg and na(z.jinv)
+                            if k >= 1 and ((z.dir == 1 and c < z.lo) or (z.dir == -1 and c > z.hi))
+                                z.jinv := j
+                                z.dir := -z.dir
+                        else if z.kind == 0
+                            if (z.dir == 1 and l <= z.lo) or (z.dir == -1 and h >= z.hi)
+                                z.jend := j
+                        else if (z.kind == 1 and h >= z.hi) or (z.kind == 2 and l <= z.lo)
+                            z.jend := j
+                if k >= 1
+                    float topC = math.max(o, c)
+                    float botC = math.min(o, c)
+                    // FVG with this candle as the third one
+                    if dofvg and k + 2 < nk and not na(a.get((k + 2) * NF))
+                        float o2 = a.get((k + 1) * NF)
+                        float c2 = a.get((k + 1) * NF + 3)
+                        float o3 = a.get((k + 2) * NF)
+                        float h3 = a.get((k + 2) * NF + 1)
+                        float l3 = a.get((k + 2) * NF + 2)
+                        float c3 = a.get((k + 2) * NF + 3)
+                        float topP = math.max(o2, c2)
+                        float botP = math.min(o2, c2)
+                        float top3 = math.max(o3, c3)
+                        float bot3 = math.min(o3, c3)
+                        if l > h3 and l - h3 >= fvgmin
+                            float flo = h3
+                            float fhi = l
+                            if fvgvi
+                                if botP > top3
+                                    flo := math.min(flo, top3)
+                                    fhi := math.max(fhi, botP)
+                                if botC > topP
+                                    flo := math.min(flo, topP)
+                                    fhi := math.max(fhi, botC)
+                            zs.push(Zn.new(0, 1, fhi, flo, j - 1))
+                        if h < l3 and l3 - h >= fvgmin
+                            float flo = h
+                            float fhi = l3
+                            if fvgvi
+                                if topP < bot3
+                                    flo := math.min(flo, topP)
+                                    fhi := math.max(fhi, bot3)
+                                if topC < botP
+                                    flo := math.min(flo, topC)
+                                    fhi := math.max(fhi, botP)
+                            zs.push(Zn.new(0, -1, fhi, flo, j - 1))
+                    // wick groups: the longest wick of consecutive candles with a wick on the same side
+                    if dowk
+                        float rng = h - l
+                        float uw = h - topC
+                        float lw = botC - l
+                        bool uq = rng > 0 and uw >= wkmin / 100.0 * rng
+                        bool lq = rng > 0 and lw >= wkmin / 100.0 * rng
+                        if not uq
+                            wu := na
+                        else if na(wu) or (not na(wu.jend) and uw > wu.wsize)
+                            wu := Zn.new(1, -1, h, topC, j, wsize = uw)
+                            zs.push(wu)
+                        else if uw > wu.wsize
+                            wu.hi := h
+                            wu.lo := topC
+                            wu.j0 := j
+                            wu.wsize := uw
+                        if not lq
+                            wl := na
+                        else if na(wl) or (not na(wl.jend) and lw > wl.wsize)
+                            wl := Zn.new(2, 1, botC, l, j, wsize = lw)
+                            zs.push(wl)
+                        else if lw > wl.wsize
+                            wl.hi := botC
+                            wl.lo := l
+                            wl.j0 := j
+                            wl.wsize := lw
+        // draw the levels left (removed ones are not drawn, as in ICTcotas)
+        for z in zs
+            if na(z.jend)
+                int xa = xs + math.max(0, z.j0) * step
+                if z.kind == 0
+                    float ce = (z.hi + z.lo) / 2
+                    int xi = na(z.jinv) ? xe : xs + z.jinv * step
+                    int d0 = na(z.jinv) ? z.dir : -z.dir
+                    color c0 = d0 == 1 ? fvgBull : fvgBear
+                    color c1 = z.dir == 1 ? fvgBull : fvgBear
+                    if xi > xa
+                        bxs.push(box.new(xa, z.hi, xi, z.lo, xloc = xloc.bar_index,
+                             border_color = color.new(c0, 30), bgcolor = c0))
+                    if not na(z.jinv)
+                        bxs.push(box.new(xi, z.hi, xe, z.lo, xloc = xloc.bar_index,
+                             border_color = color.new(c1, 30), border_style = line.style_dashed, bgcolor = c1))
+                    if fvgce
+                        mkLine(xa, ce, xe, color.new(c1, 0), line.style_dotted, 1)
+                    string nmz = na(z.jinv) ? " FVG" : " IFVG"
+                    color cb = color.new(c1, 0)
+                    lives.push(Lv.new(z.hi, cb, nm + nmz + " hi", line.style_dotted))
+                    lives.push(Lv.new(z.lo, cb, nm + nmz + " lo", line.style_dotted))
+                    if fvgce
+                        lives.push(Lv.new(ce, cb, nm + nmz + " CE", line.style_dotted))
+                else
+                    float ce = (z.hi + z.lo) / 2
+                    color cz = z.kind == 1 ? wkcolU : wkcolL
+                    mkLine(xa + int(cw / 2), ce, xe, cz, wksty, 1)
+                    lives.push(Lv.new(ce, cz, nm + (z.kind == 1 ? " UW CE" : " LW CE"), wksty))
+        // candle OTE / MT of the last closed candle, over the live one
+        // keep rule (OTEFibWick): run it from the oldest candles, as the chart would bar by bar
+        bool keep = false
+        for k = nk - 2 to 1
+            float hk = a.get(k * NF + 1)
+            float lk = a.get(k * NF + 2)
+            int dk = coteDir(a.get(k * NF), hk, lk, a.get(k * NF + 3))
+            int dp = coteDir(a.get((k + 1) * NF), a.get((k + 1) * NF + 1), a.get((k + 1) * NF + 2),
+                 a.get((k + 1) * NF + 3))
+            float midp = (a.get((k + 1) * NF + 1) + a.get((k + 1) * NF + 2)) / 2
+            keep := not na(midp) and dk != 0 and dk == dp and (dk == 1 ? lk > midp : hk < midp) and not keep
+        int ck = keep ? 2 : 1
+        float cH = a.get(ck * NF + 1)
+        float cL = a.get(ck * NF + 2)
+        int cDir = coteDir(a.get(ck * NF), cH, cL, a.get(ck * NF + 3))
+        int xo = math.max(xs, xs + (n - 1 - ck) * step)
+        if docote and cDir != 0 and cH > cL
+            float atr = a.get(ck * NF + 5)
+            bool big = na(atr) or cH - cL > atr
+            for r in (big ? array.from(0.62, 0.705, 0.79) : array.from(0.62, 0.79))
+                float p = cDir == 1 ? cH - r * (cH - cL) : cL + r * (cH - cL)
+                mkLine(xo, p, xe, cotecol, line.style_solid, 1)
+                lives.push(Lv.new(p, cotecol, nm + " OTE " + str.tostring(r), line.style_dotted))
+        float mH = a.get(NF + 1)
+        float mL = a.get(NF + 2)
+        if docmt and mH > mL
+            float p = (mH + mL) / 2
+            int xq = math.max(xs, xs + (n - 2) * step)
+            mkLine(xq, p, xe, cmtcol, line.style_solid, 1)
+            lives.push(Lv.new(p, cmtcol, nm + " MT", line.style_dotted))
+        // labels: timeframe and time left
+        if dolbl and not na(hiAll)
+            float tc = a.get(nk * NF)
+            string rem = dorem and not na(tc) ? "(" + fmtRem(int(tc) - timenow) + ")" : ""
+            if lblpos != "Bottom"
+                string t = nm + (rem != "" ? "\n" + rem : "")
+                lbs.push(label.new(xmid, hiAll, t, xloc = xloc.bar_index, style = label.style_label_down,
+                     color = transparent, textcolor = lblcol, size = lblsz))
+            if lblpos != "Top"
+                string t = (rem != "" ? rem + "\n" : "") + nm
+                lbs.push(label.new(xmid, loAll, t, xloc = xloc.bar_index, style = label.style_label_up,
+                     color = transparent, textcolor = lblcol, size = lblsz))
+        xe += gsp
+    xe
+
+// ============================================================ last bar: draw
+if barstate.islast
+    for l in lns
+        l.delete()
+    for b in bxs
+        b.delete()
+    for l in lbs
+        l.delete()
+    lns.clear()
+    bxs.clear()
+    lbs.clear()
+    lives.clear()
+    int x = bar_index + pad
+    int shown = 0
+    if ok1 and shown < nnext
+        x := drawTf(tf1, n1, h1, x)
+        shown += 1
+    if ok2 and shown < nnext
+        x := drawTf(tf2, n2, h2, x)
+        shown += 1
+    if ok3 and shown < nnext
+        x := drawTf(tf3, n3, h3, x)
+        shown += 1
+    if ok4 and shown < nnext
+        x := drawTf(tf4, n4, h4, x)
+        shown += 1
+    if ok5 and shown < nnext
+        x := drawTf(tf5, n5, h5, x)
+        shown += 1
+    if ok6 and shown < nnext
+        x := drawTf(tf6, n6, h6, x)
+        shown += 1
+    // the live levels back over the last chart candles, up to the HTF candles; labels of levels at about the
+    // same price joined into one
+    if doback and lives.size() > 0
+        int xb = bar_index - math.min(nback, bar_index)
+        int xl = bar_index + pad - 1
+        array<float> ys = array.new<float>()
+        for v in lives
+            ys.push(v.y)
+            if lns.size() < 490
+                mkLine(xb, v.y, xl, v.c, v.sty, 1)
+        if backlbl
+            array<int> idx = ys.sort_indices()
+            int i = 0
+            while i < idx.size() and lbs.size() < 490
+                Lv v0 = lives.get(idx.get(i))
+                string txt = v0.txt
+                int j = i + 1
+                while j < idx.size() and lives.get(idx.get(j)).y - v0.y <= backtol
+                    txt += " / " + lives.get(idx.get(j)).txt
+                    j += 1
+                lbs.push(label.new(xl, v0.y, txt, xloc = xloc.bar_index, style = label.style_label_right,
+                     color = transparent, textcolor = v0.c, size = backsz))
+                i := j

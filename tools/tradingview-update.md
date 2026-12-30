@@ -30,6 +30,7 @@ goes in as a synthetic paste:
 | NDOGs                | NDOGs.txt              |
 | RTHOGs               | RTHOGs.txt             |
 | FlatHTF              | FlatHTF.txt            |
+| ICTHTF               | ICTHTF.txt             |
 
 ## Templates and layouts
 
