@@ -134,14 +134,14 @@ color cmtcol = input.color(color.red, "", group = G_OTE, inline = "o1")
 
 const string G_BK = "Lines near the last candle"
 int nback = input.int(20, "Lines from candles before the last one", minval = -50, maxval = 400, group = G_BK,
-     tooltip = "The levels ticked as OHLC / levels in each timeframe row are drawn as dotted lines from this many "
+     tooltip = "The levels ticked as OHLC / levels in each timeframe row are drawn as lines from this many "
      + "chart candles before the last one up to the HTF candle each one starts at, labeled with the timeframe and "
      + "the level just left of the HTF candles. Lines: style and width. 0: from the last candle; negative: "
      + "from that many bars past it.")
-string backsty = getstyle(input.string("dotted", "line", options = ["solid", "dashed", "dotted"], group = G_BK,
+string backsty = getstyle(input.string("solid", "line", options = ["solid", "dashed", "dotted"], group = G_BK,
      inline = "b1"))
 int backwid = input.int(1, "", minval = 1, maxval = 4, group = G_BK, inline = "b1")
-bool backlbl = input.bool(true, "labels", group = G_BK, inline = "b2")
+bool backlbl = input.bool(false, "labels", group = G_BK, inline = "b2")
 string backsz = getsize(input.string("small", "", options = ["tiny", "small", "normal", "large", "huge"],
      group = G_BK, inline = "b2"))
 float backtolIn = input.float(3.0, "one label when closer than (points)", minval = 0.0, group = G_BK,
