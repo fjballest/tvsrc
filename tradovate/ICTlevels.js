@@ -12,7 +12,7 @@
  *   It draws levels only: no signals, no alerts, no plots.
  *
  *   It is a port of the TradingView Pine Script v6 indicator ICTlevels.txt
- *   (md5 125eedfaeafbf9fa6978f85074888f09). Parameter names are the Pine variable names and the
+ *   (md5 1a1a89848b960742b3d8c8a3acf4b7ad). Parameter names are the Pine variable names and the
  *   defaults are the Pine defaults; see "doc/ICTlevels-user-manual.md" for what every level means.
  *
  * How to install
@@ -245,7 +245,8 @@ const PARAMS = {
     timeswid: ps.number(1, 1, 1),
     timescolor: ps.color("#787B86"),
     timeslbl: ps.bool(true),
-    timesdays: ps.number(2, 1, 1)
+    timesdays: ps.number(2, 1, 1),
+    timesmaxtf: ps.number(5, 1, 1)     // minutes: time lines on this timeframe and lower ones (15 at most)
 };
 
 const DEFAULTS = {};
@@ -1259,7 +1260,7 @@ class ICTlevels {
         S.prev = { t, o: open, h: high, l: low, c: close, tsec, dow, mktEnds, i, flW: flWmax, uw: flUw, lw: flLw };
 
         // ---------------- [TIM] important times inside this bar (New York time), the last days kept
-        if (P.dotimes && tfsecs <= 900) {
+        if (P.dotimes && tfsecs <= Math.min(900, P.timesmaxtf * 60)) {
             const q = tzParts(t, "America/New_York");
             const ny = q.h * 3600 + q.mi * 60 + q.s;
             // the label at the previous bar's high, text above, or at its low, text below: the side the bar
@@ -1934,7 +1935,7 @@ class ICTlevels {
         }
 
         // ---- [TIM] important time lines and their names
-        for (const tm of c.tfsecs <= 900 ? S.tms : []) {
+        for (const tm of c.tfsecs <= Math.min(900, P.timesmaxtf * 60) ? S.tms : []) {
             G.vline(tm.x, P.timescolor, P.timessty, P.timeswid);
             if (P.timeslbl) {
                 G.text(tm.x, tm.y, tm.nm, P.timescolor, 11).align = tm.up ? "rightAbove" : "rightBelow";

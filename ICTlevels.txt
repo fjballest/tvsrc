@@ -116,7 +116,7 @@ bool dotimes = input.bool(false, "Important time lines (m15 or less)", group = G
      tooltip = "A vertical line, with its name, at each important time (New York time, also on DAX charts): "
      + "Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, "
      + "1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and "
-     + "lower charts; a time inside a bar is drawn at its instant. Settings in Macros and Important Times.")
+     + "lower charts (5m by default); a time inside a bar is drawn at its instant. Settings in Macros and Important Times.")
 
 const string G_LOCATION = "Time & Settings"
 string TZ = input.string("Auto", "Zone: US / EU / Auto", options = ["Auto", "US", "EU"],
@@ -414,6 +414,10 @@ bool timeslbl = input.bool(true, "time labels", group = GRP_MAIN, inline = "tim2
      tooltip = "The name of each time next to its line, at the high (or low) of the bar before it, "
      + "to keep it off the candles at the line")
 int timesdays = input.int(2, "days kept", minval = 1, maxval = 10, group = GRP_MAIN, inline = "tim2")
+string timesmaxtf = input.timeframe("5", "time lines up to", options = ["1", "2", "3", "5", "10", "15"],
+     group = GRP_MAIN, inline = "tim3", tooltip = "The important time lines are drawn on this timeframe and "
+     + "lower ones (15m at most)")
+int tmMaxSecs = math.min(900, timeframe.in_seconds(timesmaxtf))
 
 // [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
 // factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
@@ -552,7 +556,7 @@ int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
 int lnYday = doyday ? 4 : 0
-int lnTimes = dotimes and tfsecs <= 900 ? timesdays * tmList.size() : 0
+int lnTimes = dotimes and tfsecs <= tmMaxSecs ? timesdays * tmList.size() : 0
 int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + lnFc + 10
      + lnTimes
 int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + lbFc + 10
@@ -2822,7 +2826,7 @@ if barstate.isfirst
     for e in tmList
         tmSecs.push(parseSecs(str.substring(e, 0, 4)))
         tmNames.push(str.substring(e, 5))
-if dotimes and tfsecs <= 900 and time != tmBar
+if dotimes and tfsecs <= tmMaxSecs and time != tmBar
      and (time >= timenow - (timesdays + 1) * 86400000 or barstate.isrealtime)
     tmBar := time
     for [i, s] in tmSecs

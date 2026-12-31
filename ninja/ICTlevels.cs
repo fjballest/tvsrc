@@ -4,7 +4,7 @@
 // quadrants and standard deviations, premarket range, EQH/EQL, flat candles, PO3 lines, TGIF levels, macros,
 // silver bullet and a session/macro status text. Draws levels only: no plots, no signals, no alerts.
 //
-// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 125eedfaeafbf9fa6978f85074888f09),
+// Port of the TradingView Pine Script v6 indicator ICTlevels.txt (md5 1a1a89848b960742b3d8c8a3acf4b7ad),
 // © franjballest, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/).
 //
 // Install:
@@ -534,6 +534,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 				TimesColor = PineGray;
 				TimesDays = 2;
 				TimesLabels = true;
+				TimesMaxTf = 5;
 			}
 			else if (State == State.Configure)
 			{
@@ -1201,7 +1202,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 			}
 
 			// ---------------------------------------------------- [TIM] important time lines (15m or less)
-			if (DoTimes && tfsecs > 0 && tfsecs <= 900 && (Time[0] >= tmStart || State == State.Realtime))
+			if (DoTimes && tfsecs > 0 && tfsecs <= Math.Min(900, TimesMaxTf * 60) && (Time[0] >= tmStart || State == State.Realtime))
 				TimesBar();
 
 			if (finalBar)
@@ -4405,7 +4406,7 @@ namespace NinjaTrader.NinjaScript.Indicators
 		public bool DoKzMacros { get; set; }
 
 		[NinjaScriptProperty]
-		[Display(Name = "Important time lines (m15 or less)", GroupName = "Enable / Filter", Order = 13, Description = "A vertical line, with its name, at each important time (New York time, also on DAX charts): Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, 1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and lower charts. Settings in Macros and Important Times.")]
+		[Display(Name = "Important time lines (m15 or less)", GroupName = "Enable / Filter", Order = 13, Description = "A vertical line, with its name, at each important time (New York time, also on DAX charts): Asia open 20:00, NYMO 00:00, London open 02:00 and close 05:00, premarket 07:00-09:00, NY open 09:30, 1st hour end 10:30, NY lunch 11:30, NYPM 13:30, final hour 15:00, MOC 15:50, close 16:00. On 15m and lower charts (5m by default). Settings in Macros and Important Times.")]
 		public bool DoTimes { get; set; }
 
 		[NinjaScriptProperty]
@@ -4437,6 +4438,11 @@ namespace NinjaTrader.NinjaScript.Indicators
 		[Range(1, 10)]
 		[Display(Name = "time lines: days kept", GroupName = "Macros and Important Times", Order = 954)]
 		public int TimesDays { get; set; }
+
+		[NinjaScriptProperty]
+		[Range(1, 15)]
+		[Display(Name = "time lines up to (minutes)", GroupName = "Macros and Important Times", Order = 955, Description = "The important time lines are drawn on this timeframe and lower ones (15m at most)")]
+		public int TimesMaxTf { get; set; }
 
 		[NinjaScriptProperty]
 		[Display(Name = "Show active silver bullet", GroupName = "Macros and Important Times", Order = 907)]

@@ -20,7 +20,7 @@ On a chart of 1 hour or lower, ICTlevels can draw:
 | EQH / EQL | Unswept equal highs and lows from chart swings and from daily swings | 1h or lower |
 | Flat candles | Untaken flat tops and bottoms (no wick) of m15, h1 and h4 candles (optionally the chart's) | 4h or lower |
 | Status table | Active session (with its phase), macro and silver bullet names, object cap note | 1h or lower |
-| Important time lines | Optional vertical lines at a list of New York times (off by default) | 15m or lower |
+| Important time lines | Optional vertical lines at a list of New York times (off by default) | 5m or lower (up to 15m) |
 
 On 2h, 4h, daily or higher charts the indicator draws nothing.
 
@@ -313,7 +313,7 @@ The phases are New York times, on every market (the first one that applies is sh
 | MOC (murder on close) | 15:50-16:00 |
 | Final hour | 15:00-15:50 |
 
-**Important time lines** ("Important time lines (m15 or less)" in Enable / Filter, off by default; settings in Macros and Important Times, section 5.11) draw a vertical line, with its name, at each of these times, on 15m and lower charts, for the last days ("days kept", 2 by default). The times are New York time, also on DAX charts; a time inside a bar (for example 15:50 on a 15m chart) is drawn at its instant. The name goes at the high of the bar before the line (text above), or at its low (text below) when the bar opened nearer its high, to keep it off the candles at the line. The times (built in, not a setting):
+**Important time lines** ("Important time lines (m15 or less)" in Enable / Filter, off by default; settings in Macros and Important Times, section 5.11) draw a vertical line, with its name, at each of these times, on 5m and lower charts ("time lines up to", 15m at most), for the last days ("days kept", 2 by default). The times are New York time, also on DAX charts; a time inside a bar (for example 15:50 on a 15m chart) is drawn at its instant. The name goes at the high of the bar before the line (text above), or at its low (text below) when the bar opened nearer its high, to keep it off the candles at the line. The times (built in, not a setting):
 
 | Time | Name |
 | --- | --- |
@@ -602,6 +602,7 @@ Attenuation dims the drawings without changing their settings. Drawings have thr
 | time lines (style, width, color) | dashed, 1, gray | Important time lines (switch in Enable / Filter, times built in, section 4.12): style, width and color of the lines and their labels. |
 | time labels | on | The name of each time next to its line, at the high (or low) of the bar before it. |
 | days kept | 2 | Days of important time lines kept (1 to 10). |
+| time lines up to | 5m | The important time lines are drawn on this timeframe and lower ones (1m to 15m). |
 
 ## 6. Alerts
 

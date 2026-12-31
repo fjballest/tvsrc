@@ -264,6 +264,8 @@ int timeswid = 1
 color timescolor = color.gray
 bool timeslbl = true
 int timesdays = 2
+string timesmaxtf = "5"
+int tmMaxSecs = math.min(900, timeframe.in_seconds(timesmaxtf))
 
 // [NQS] sizes in points are given for NQ; with nqscale they are scaled for the chart instrument by a hardwired
 // factor (its typical daily range relative to NQ's). Futures match by root, other symbols by ticker prefix;
@@ -360,7 +362,7 @@ int lnTg = dotgif ? 2 : 0
 const int BODYMAX = 6   // body levels drawn per side
 int lnBody = dobody and (dodmaxmin or (doses and dosmaxmin)) ? 2 * BODYMAX : 0
 int lnYday = doyday ? 4 : 0
-int lnTimes = dotimes and tfsecs <= 900 ? timesdays * tmList.size() : 0
+int lnTimes = dotimes and tfsecs <= tmMaxSecs ? timesdays * tmList.size() : 0
 int lnReserve = lnYday + lnMonths + lnGaps + lnRth + lnSes + lnPre + lnPmx + lnEq + lnTg + lnBody + lnFc + 10
      + lnTimes
 int lbReserve = lnYday + lnMonths + lnGaps + lnRth + lbSes + lbPre + lnPmx + lnEq + lnTg + lnBody + lbFc + 10
